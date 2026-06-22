@@ -26,7 +26,7 @@ class RewardBox {
     this.active = false;
     switch (this.reward) {
       case 'hp':
-        player.heal(30);
+        player.recover(30);
         break;
       case 'xp_burst':
         player.addXP(50);

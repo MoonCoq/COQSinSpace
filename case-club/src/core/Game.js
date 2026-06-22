@@ -161,13 +161,12 @@ class Game {
     const { calmedCreatures, hitEvents } =
       CollisionSystem.checkProjectilesVsCreatures(this.projectiles, this.creatures);
 
-    // Spawn calming effects + floating damage numbers for every hit
+    // Spawn calming effects + floating numbers for every hit
     for (const evt of hitEvents) {
-      // Floating kindness number above the creature
       this._spawnFloatText(
-        `✦ ${evt.damage}`,
+        `✦ ${evt.kindnessPower}`,
         evt.creature.x,
-        evt.creature.y - evt.creature.displayR - 10,
+        evt.creature.y - evt.creature.displayRadius - 10,
         '#60e8ff'
       );
     }
@@ -176,22 +175,23 @@ class Game {
       this.effects.push(new CalmingEffect(c.x, c.y));
     }
 
-    // 8. Creature vs player contact → Courage loss
-    const touching = CollisionSystem.getCreaturesTouchingPlayer(this.creatures, p);
+    // 8. Chaos creature contact → Courage loss
+    const touching = CollisionSystem.getCreaturesTouchingCase(this.creatures, p);
     p.isTouched = touching.length > 0;
 
     if (touching.length > 0) {
-      // Find the creature dealing the most damage this frame
-      const strongest = touching.reduce((a, b) => a.damage > b.damage ? a : b);
-      const hit = p.takeDamage(strongest.damage);
+      // If multiple creatures touch Case at once, use the strongest one's impact
+      const strongest = touching.reduce(
+        (a, b) => a.courageImpact > b.courageImpact ? a : b
+      );
+      const hit = p.takeDamage(strongest.courageImpact);
       if (hit) {
         ScreenShake.trigger(
           GameConfig.SCREEN_SHAKE.DAMAGE_INTENSITY,
           GameConfig.SCREEN_SHAKE.DAMAGE_DURATION
         );
-        // Floating text showing Courage lost
         this._spawnFloatText(
-          `−${strongest.damage} Courage`,
+          `−${strongest.courageImpact} Courage`,
           p.x,
           p.y - 70,
           '#ff6060'

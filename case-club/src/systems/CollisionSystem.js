@@ -1,24 +1,26 @@
 // =============================================
-// CollisionSystem.js — Pure collision logic.
+// CollisionSystem.js — Pure collision checks.
 // No state, no drawing, no side effects.
 //
-// checkProjectilesVsCreatures now returns both
-// calmed creatures AND hit events so Game.js
-// can spawn floating numbers and knockback.
+// All collision uses circle vs circle math:
+//   Two circles overlap when the distance
+//   between their centers is less than the
+//   sum of their radii. We compare squared
+//   distances to avoid the cost of sqrt().
 // =============================================
 
 const CollisionSystem = {
 
+  // Returns true if two circles overlap
   circlesOverlap(ax, ay, ar, bx, by, br) {
     const combined = ar + br;
     return MathUtils.distanceSq(ax, ay, bx, by) < combined * combined;
   },
 
-  // --- Projectiles vs Creatures ---
+  // ── Kindness Projectiles vs Chaos Creatures ──────────────────────────────────
   // Returns:
-  //   calmedCreatures — creatures that just reached 0 HP this frame
-  //   hitEvents       — { creature, projX, projY, damage } for every hit
-  //                     (includes calmed creatures, so callers must check active)
+  //   calmedCreatures — creatures that reached 0 HP this frame (for CalmingEffect)
+  //   hitEvents       — { creature, kindnessPower } for every hit (for floating text)
   checkProjectilesVsCreatures(projectiles, creatures) {
     const calmedCreatures = [];
     const hitEvents       = [];
@@ -35,19 +37,14 @@ const CollisionSystem = {
         )) {
           proj.active = false;
 
-          const wasCalmed = creature.takeDamage(proj.damage);
+          const wasCalmed = creature.takeDamage(proj.kindnessPower);
           creature.applyKnockback(proj.x, proj.y);
 
-          hitEvents.push({
-            creature,
-            projX:  proj.x,
-            projY:  proj.y,
-            damage: proj.damage,
-          });
+          hitEvents.push({ creature, kindnessPower: proj.kindnessPower });
 
           if (wasCalmed) calmedCreatures.push(creature);
 
-          break; // Each projectile hits one creature
+          break;  // Each projectile hits exactly one creature
         }
       }
     }
@@ -55,35 +52,37 @@ const CollisionSystem = {
     return { calmedCreatures, hitEvents };
   },
 
-  // --- Creatures vs Player ---
+  // ── Chaos Creatures vs Case ──────────────────────────────────────────────────
   // Returns all creatures currently overlapping Case's collision circle.
-  // Damage is NOT applied here — Game.js decides what to do with this list.
-  getCreaturesTouchingPlayer(creatures, player) {
+  // Courage loss is NOT applied here — Game.js decides what to do with the list.
+  getCreaturesTouchingCase(creatures, casePlayer) {
     return creatures.filter(c =>
       c.active &&
       this.circlesOverlap(
         c.x, c.y, c.radius,
-        player.x, player.y, player.collisionR
+        casePlayer.x, casePlayer.y, casePlayer.collisionR
       )
     );
   },
 
-  // --- Sparks vs Player (future) ---
-  getSparksInRange(sparks, player) {
-    return sparks.filter(s =>
-      s.active &&
-      this.circlesOverlap(
-        s.x, s.y, s.radius,
-        player.x, player.y, player.pickupRadius
-      )
-    );
-  },
-
-  // --- Area radius vs Creatures (future: area abilities) ---
+  // ── Area radius vs Creatures ─────────────────────────────────────────────────
+  // Future: used by area abilities (Cheer Beam, Fairness Shield, etc.)
   getCreaturesInRadius(creatures, cx, cy, radius) {
     return creatures.filter(c =>
       c.active &&
       this.circlesOverlap(cx, cy, radius, c.x, c.y, c.radius)
+    );
+  },
+
+  // ── Kindness Sparks vs Case ──────────────────────────────────────────────────
+  // Future: XP pickup collection
+  getSparksInRange(sparks, casePlayer) {
+    return sparks.filter(s =>
+      s.active &&
+      this.circlesOverlap(
+        s.x, s.y, s.radius,
+        casePlayer.x, casePlayer.y, casePlayer.pickupRadius
+      )
     );
   },
 

@@ -1,30 +1,28 @@
 // =============================================
-// Spawner.js — Manages chaos creature spawning
-// and wave escalation over time.
+// Spawner.js — Creates chaos creatures at the
+// edges of the camera view so they're just
+// out of sight when they appear.
 //
-// Creatures spawn at the edges of the visible
-// screen so they're always just out of sight
-// when they appear. The spawn interval slowly
-// decreases, and later creature types are
-// gradually introduced as time passes.
+// Escalation: spawn interval decreases over
+// time and RushBats are introduced gradually.
+// All timing values come from GameConfig.SPAWNER.
 // =============================================
 
 const Spawner = {
 
-  elapsedTime:      0,
-  spawnTimer:       0,
-  spawnInterval:    2.5,    // Starting seconds between spawns
-  minSpawnInterval: 0.4,    // Fastest possible spawn rate
+  elapsedTime:   0,
+  spawnTimer:    0,
+  spawnInterval: 0,  // Set properly in init()
 
   init() {
     this.elapsedTime   = 0;
     this.spawnTimer    = 0;
-    this.spawnInterval = 2.5;
+    this.spawnInterval = GameConfig.SPAWNER.START_INTERVAL;
   },
 
-  // dt      = delta time in seconds
-  // camera  = Camera instance (for screen-edge spawn positions)
-  // creatures = the game's creature array (we push new ones in)
+  // dt       = delta time in seconds
+  // camera   = Camera instance (for screen-edge spawn positions)
+  // creatures = the game's creature array (new creatures are pushed in)
   update(dt, camera, creatures) {
     this.elapsedTime += dt;
     this._updateSpawnInterval();
@@ -32,47 +30,47 @@ const Spawner = {
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0) {
       this.spawnTimer = this.spawnInterval;
-
       const creature = this._createCreature(camera);
       if (creature) creatures.push(creature);
     }
   },
 
   _updateSpawnInterval() {
-    // Decrease interval by 0.05s every 30 seconds of play, down to minimum
-    const reduction      = Math.floor(this.elapsedTime / 30) * 0.05;
-    this.spawnInterval   = Math.max(this.minSpawnInterval, 2.5 - reduction);
+    const cfg       = GameConfig.SPAWNER;
+    // Reduce interval by INTERVAL_STEP every STEP_DURATION seconds, down to minimum
+    const steps     = Math.floor(this.elapsedTime / cfg.STEP_DURATION);
+    this.spawnInterval = Math.max(
+      cfg.MIN_INTERVAL,
+      cfg.START_INTERVAL - steps * cfg.INTERVAL_STEP
+    );
   },
 
-  // Pick a creature type based on elapsed time, then spawn it at a screen edge
+  // Choose a creature type based on elapsed time, then spawn at a screen edge
   _createCreature(camera) {
     const { x, y } = this._pickSpawnPosition(camera);
+    const cfg       = GameConfig.SPAWNER;
 
-    // Time-gated creature introduction:
-    // 0–30s:  only GrumblePuffs
-    // 30–60s: mostly GrumblePuffs, 20% RushBats
-    // 60s+:   60% GrumblePuffs, 40% RushBats
+    // Time-gated introduction — RushBats appear gradually after the first 30 seconds
     let useRushBat = false;
-    if (this.elapsedTime > 60) {
-      useRushBat = Math.random() < 0.40;
-    } else if (this.elapsedTime > 30) {
-      useRushBat = Math.random() < 0.20;
+    if (this.elapsedTime > cfg.RUSH_BAT_RAMP) {
+      useRushBat = Math.random() < cfg.RUSH_BAT_RATE_2;
+    } else if (this.elapsedTime > cfg.RUSH_BAT_INTRO) {
+      useRushBat = Math.random() < cfg.RUSH_BAT_RATE_1;
     }
 
     return useRushBat ? new RushBat(x, y) : new GrumblePuff(x, y);
   },
 
-  // Choose a random position just off the edge of the current camera view
+  // Choose a random position just off one of the four camera edges
   _pickSpawnPosition(camera) {
-    const margin = 80;   // Pixels outside the screen edge
+    const margin = GameConfig.SPAWNER.SPAWN_MARGIN;
 
     const left   = camera.x - margin;
     const right  = camera.x + camera.viewW + margin;
     const top    = camera.y - margin;
     const bottom = camera.y + camera.viewH + margin;
 
-    // Pick a random side: 0=top, 1=right, 2=bottom, 3=left
-    const side = MathUtils.randInt(0, 3);
+    const side = MathUtils.randInt(0, 3);  // 0=top, 1=right, 2=bottom, 3=left
     let x, y;
 
     if (side === 0) {        // Top edge
@@ -90,8 +88,9 @@ const Spawner = {
     }
 
     // Keep within world bounds so creatures don't spawn off the map
-    x = MathUtils.clamp(x, 40, GameConfig.WORLD_WIDTH  - 40);
-    y = MathUtils.clamp(y, 40, GameConfig.WORLD_HEIGHT - 40);
+    const wm = GameConfig.SPAWNER.WORLD_MARGIN;
+    x = MathUtils.clamp(x, wm, GameConfig.WORLD_WIDTH  - wm);
+    y = MathUtils.clamp(y, wm, GameConfig.WORLD_HEIGHT - wm);
 
     return { x, y };
   },

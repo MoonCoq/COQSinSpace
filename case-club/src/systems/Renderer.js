@@ -288,7 +288,7 @@ const Renderer = {
       ctx.globalAlpha = flashAlpha;
       ctx.fillStyle   = '#ffffff';
       ctx.beginPath();
-      ctx.arc(c.x, c.y, c.displayR, 0, Math.PI * 2);
+      ctx.arc(c.x, c.y, c.displayRadius, 0, Math.PI * 2);
       ctx.fill();
       ctx.globalAlpha = 1;
       ctx.restore();
@@ -301,10 +301,10 @@ const Renderer = {
   },
 
   _drawCreatureHPBar(ctx, c) {
-    const barW = c.displayR * 2.2;
+    const barW = c.displayRadius * 2.2;
     const barH = GameConfig.UI.CREATURE_BAR_H;
     const barX = c.x - barW / 2;
-    const barY = c.y - c.displayR - 10;
+    const barY = c.y - c.displayRadius - 10;
     const pct  = c.hp / c.maxHp;
 
     ctx.fillStyle = 'rgba(30, 10, 10, 0.8)';

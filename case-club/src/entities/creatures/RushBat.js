@@ -8,12 +8,13 @@ class RushBat extends ChaosCreature {
   constructor(x, y) {
     const cfg = GameConfig.CREATURES.RUSH_BAT;
     super(x, y, {
-      hp:       cfg.HP,
-      speed:    cfg.SPEED,
-      radius:   cfg.RADIUS,
-      displayR: cfg.DISPLAY,
-      damage:   cfg.DAMAGE,
-      type:     'rush_bat',
+      hp:            cfg.HP,
+      speed:         cfg.SPEED,
+      radius:        cfg.RADIUS,
+      displayRadius: cfg.DISPLAY_RADIUS,
+      courageImpact: cfg.COURAGE_IMPACT,
+      xpDrop:        cfg.XP_DROP,
+      type:          'rush_bat',
     });
 
     this.wingTimer  = Math.random() * Math.PI * 2;

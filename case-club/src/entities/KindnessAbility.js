@@ -1,33 +1,34 @@
 // =============================================
-// KindnessAbility.js — Base class for all
-// kindness abilities. Auto-fires on cooldown.
-// Not yet active in the prototype — placeholder only.
+// KindnessAbility.js — Base class for all of
+// Case's kindness abilities.
+//
+// Each ability tracks its own cooldown timer
+// and signals to AbilitySystem when it is
+// ready to fire. Subclasses add targeting logic.
 // =============================================
 
 class KindnessAbility {
   constructor(config) {
-    this.name        = config.name     || 'Kindness Wave';
-    this.cooldown    = config.cooldown || 2.0;   // Seconds between fires
-    this.damage      = config.damage   || 20;
-    this.radius      = config.radius   || 150;
-    this.timer       = 0;   // Counts up; fires when timer >= cooldown
-    this.active      = false;
+    this.name          = config.name          || 'Kindness Wave';
+    this.cooldown      = config.cooldown      || 2.0;   // Seconds between fires
+    // kindnessPower is the amount of kindness delivered per hit
+    this.kindnessPower = config.kindnessPower || 20;
 
-    // Visual effect state (managed by AbilitySystem)
-    this.effects = [];
+    // timer counts up each frame; ability fires when timer >= cooldown
+    this.timer = 0;
   }
 
-  // Called every frame. Returns true when ability fires.
+  // Called every frame. Returns true when the ability is ready to fire.
   update(dt) {
     this.timer += dt;
     if (this.timer >= this.cooldown) {
       this.timer = 0;
-      return true; // Signal: fire this ability
+      return true;
     }
     return false;
   }
 
-  // Cooldown progress as 0..1
+  // Charge progress as 0..1 (used by UISystem to draw the charge bar)
   get chargePercent() {
     return Math.min(this.timer / this.cooldown, 1);
   }
