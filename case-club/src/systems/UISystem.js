@@ -124,49 +124,9 @@ const UISystem = {
     );
 
     // -----------------------------------------------
-    // BOTTOM-CENTER: Ability charge bar
+    // BOTTOM-CENTER: Ability panel (all learned abilities)
     // -----------------------------------------------
-    const ability    = AbilitySystem.getPrimaryAbility();
-    const charge     = ability ? ability.chargePercent : 1;
-    const abW = 320, abH = 34;
-    const abX = W / 2 - abW / 2;
-    const abY = H - P - abH;
-
-    this._panel(ctx, abX - 14, abY - 28, abW + 28, abH + 38);
-
-    ctx.fillStyle    = '#88ccff';
-    ctx.font         = 'bold 13px sans-serif';
-    ctx.textAlign    = 'center';
-    ctx.textBaseline = 'top';
-    ctx.fillText(ability ? `✨ ${ability.name}` : '✨ Listening Beam', W / 2, abY - 24);
-
-    // Bar bg
-    ctx.fillStyle = '#1a3060';
-    ctx.fillRect(abX, abY, abW, abH);
-
-    // Bar fill
-    ctx.fillStyle = charge >= 1 ? '#60c0ff' : '#2060c0';
-    ctx.fillRect(abX, abY, abW * Math.min(charge, 1), abH);
-
-    // Shimmer when ready
-    if (charge >= 1) {
-      const shimmer = ctx.createLinearGradient(abX, 0, abX + abW, 0);
-      shimmer.addColorStop(0,   'rgba(255,255,255,0)');
-      shimmer.addColorStop(0.5, 'rgba(255,255,255,0.28)');
-      shimmer.addColorStop(1,   'rgba(255,255,255,0)');
-      ctx.fillStyle = shimmer;
-      ctx.fillRect(abX, abY, abW, abH);
-    }
-
-    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
-    ctx.lineWidth   = 1;
-    ctx.strokeRect(abX, abY, abW, abH);
-
-    ctx.fillStyle    = '#ffffff';
-    ctx.font         = charge >= 1 ? 'bold 16px sans-serif' : '14px sans-serif';
-    ctx.textAlign    = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(charge >= 1 ? 'READY' : 'Charging…', W / 2, abY + abH / 2);
+    this._drawAbilityPanel(ctx, W, H, P);
 
     // -----------------------------------------------
     // Move hint (fades after 5s)
@@ -182,6 +142,92 @@ const UISystem = {
       ctx.textBaseline = 'middle';
       ctx.fillText('Move with  WASD  or  Arrow Keys', W/2, H/2 + 222);
       ctx.globalAlpha = 1;
+    }
+  },
+
+  // ── Ability Panel ────────────────────────────────────────────────────────────
+  _drawAbilityPanel(ctx, W, H, P) {
+    const abilities = AbilitySystem.abilities;
+    if (!abilities || abilities.length === 0) return;
+
+    const slotW  = 190;
+    const slotH  = 68;
+    const gap    = 10;
+    const totalW = abilities.length * slotW + (abilities.length - 1) * gap;
+    const startX = W / 2 - totalW / 2;
+    const panelY = H - P - slotH;
+
+    // Draw each ability slot
+    for (let i = 0; i < abilities.length; i++) {
+      const ability = abilities[i];
+      const slotX   = startX + i * (slotW + gap);
+      const charge  = ability.chargePercent;
+      const ready   = charge >= 1;
+
+      // Slot background
+      ctx.fillStyle = ready ? 'rgba(10, 40, 80, 0.92)' : 'rgba(8, 18, 40, 0.85)';
+      ctx.beginPath();
+      ctx.roundRect(slotX, panelY, slotW, slotH, 10);
+      ctx.fill();
+
+      // Border — glows when ready
+      ctx.strokeStyle = ready ? 'rgba(100, 200, 255, 0.8)' : 'rgba(255,255,255,0.15)';
+      ctx.lineWidth   = ready ? 2 : 1;
+      ctx.beginPath();
+      ctx.roundRect(slotX, panelY, slotW, slotH, 10);
+      ctx.stroke();
+
+      // Ability name
+      ctx.fillStyle    = ready ? '#b0e8ff' : '#778899';
+      ctx.font         = `bold 13px sans-serif`;
+      ctx.textAlign    = 'center';
+      ctx.textBaseline = 'top';
+      ctx.fillText(ability.name, slotX + slotW / 2, panelY + 7);
+
+      // Level badge
+      ctx.fillStyle = ready ? '#ffd040' : '#556677';
+      ctx.font      = '11px sans-serif';
+      ctx.fillText(`Lv ${ability.level}`, slotX + slotW / 2, panelY + 24);
+
+      // Charge bar background
+      const barX = slotX + 10;
+      const barY = panelY + slotH - 18;
+      const barW = slotW - 20;
+      const barH = 10;
+      ctx.fillStyle = '#0a1a30';
+      ctx.beginPath();
+      ctx.roundRect(barX, barY, barW, barH, 4);
+      ctx.fill();
+
+      // Charge bar fill
+      ctx.fillStyle = ready ? '#60c0ff' : '#2060a0';
+      ctx.beginPath();
+      ctx.roundRect(barX, barY, barW * Math.min(charge, 1), barH, 4);
+      ctx.fill();
+
+      // "READY" text on bar
+      if (ready) {
+        const shimmer = ctx.createLinearGradient(barX, 0, barX + barW, 0);
+        shimmer.addColorStop(0,   'rgba(255,255,255,0)');
+        shimmer.addColorStop(0.5, 'rgba(255,255,255,0.35)');
+        shimmer.addColorStop(1,   'rgba(255,255,255,0)');
+        ctx.fillStyle = shimmer;
+        ctx.beginPath();
+        ctx.roundRect(barX, barY, barW, barH, 4);
+        ctx.fill();
+
+        ctx.fillStyle    = '#ffffff';
+        ctx.font         = 'bold 9px sans-serif';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('READY', slotX + slotW / 2, barY + barH / 2);
+      }
+
+      // Bar border
+      ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+      ctx.lineWidth   = 1;
+      ctx.beginPath();
+      ctx.roundRect(barX, barY, barW, barH, 4);
+      ctx.stroke();
     }
   },
 
@@ -422,8 +468,12 @@ const UISystem = {
     ctx.textBaseline = 'top';
     ctx.fillText(def.description, x + w / 2, y + 162);
 
-    // Level indicator (skip for instant upgrades)
-    if (!isInstant) {
+    // Level indicator
+    if (def.type === 'learn_ability') {
+      ctx.fillStyle = '#80ffcc';
+      ctx.font      = 'bold 15px sans-serif';
+      ctx.fillText('NEW ABILITY', x + w / 2, y + 202);
+    } else if (!isInstant) {
       ctx.fillStyle = 'rgba(255,255,255,0.4)';
       ctx.font      = '15px sans-serif';
       ctx.fillText(`Level ${currentLevel}  →  ${currentLevel + 1}`, x + w / 2, y + 202);

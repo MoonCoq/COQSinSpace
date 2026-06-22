@@ -5,16 +5,15 @@
 // (pure data, no functions). This system holds
 // the application logic and per-run level tracking.
 //
-// To add a future upgrade:
-//   1. Add an entry to GameConfig.UPGRADES
-//   2. Add a case to _applyEffect() below
+// Upgrade types:
+//   (default)         — permanent stat change on player / beam
+//   'learn_ability'   — teaches Case a new ability (shown only when not learned)
+//   'upgrade_ability' — improves one stat on a specific ability (shown only when learned)
 // =============================================
 
 const UpgradeSystem = {
 
-  // How many times each upgrade has been taken this run
-  // { 'stronger_listening': 2, 'swift_paws': 1, ... }
-  levels: {},
+  levels: {},   // { upgradeId: levelsTaken }
 
   init() {
     this.levels = {};
@@ -22,12 +21,9 @@ const UpgradeSystem = {
 
   // ── Selection ────────────────────────────────────────────────────────────────
 
-  // Returns up to `count` upgrade definitions, randomly chosen from
-  // those that are currently available. Never duplicates within one pick.
   pickUpgrades(count, game) {
     const available = GameConfig.UPGRADES.filter(def => this._canOffer(def, game));
 
-    // Fisher-Yates shuffle so every valid combination is equally likely
     const pool = [...available];
     for (let i = pool.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
@@ -39,11 +35,19 @@ const UpgradeSystem = {
 
   _canOffer(def, game) {
     const taken = this.levels[def.id] || 0;
-
-    // Exclude upgrades that have reached their level cap
     if (def.maxLevel !== null && taken >= def.maxLevel) return false;
 
-    // Special case: Take A Breather is pointless at full HP
+    if (def.type === 'learn_ability') {
+      // Only offer if the ability isn't already learned
+      return !AbilitySystem.hasAbility(def.abilityId);
+    }
+
+    if (def.type === 'upgrade_ability') {
+      // Only offer if the ability has been learned
+      return AbilitySystem.hasAbility(def.abilityId);
+    }
+
+    // Standard upgrade special cases
     if (def.id === 'take_a_breather' && game.player.hp >= game.player.maxHp) return false;
 
     return true;
@@ -51,7 +55,6 @@ const UpgradeSystem = {
 
   // ── Application ──────────────────────────────────────────────────────────────
 
-  // Apply the chosen upgrade and increment its level counter
   apply(upgradeId, game) {
     const def = GameConfig.UPGRADES.find(u => u.id === upgradeId);
     if (!def) return;
@@ -64,36 +67,45 @@ const UpgradeSystem = {
   },
 
   _applyEffect(def, game) {
-    const p    = game.player;
-    const beam = AbilitySystem.abilities[0];   // Listening Beam is always index 0
+    const p = game.player;
 
+    if (def.type === 'learn_ability') {
+      AbilitySystem.learnAbility(def.abilityId);
+      return;
+    }
+
+    if (def.type === 'upgrade_ability') {
+      AbilitySystem.upgradeAbility(def.abilityId, def.stat, def.valuePerLevel);
+      return;
+    }
+
+    // Standard upgrades
     switch (def.id) {
-      case 'stronger_listening':
-        beam.kindnessPower += def.valuePerLevel;
+      case 'stronger_listening': {
+        const beam = AbilitySystem.getAbilityById('listening_beam');
+        if (beam) beam.kindnessPower += def.valuePerLevel;
         break;
-
-      case 'quicker_helping':
-        beam.cooldown = Math.max(0.1, beam.cooldown - def.valuePerLevel);
+      }
+      case 'quicker_helping': {
+        const beam = AbilitySystem.getAbilityById('listening_beam');
+        if (beam) beam.cooldown = Math.max(0.1, beam.cooldown - def.valuePerLevel);
         break;
-
-      case 'faster_encouragement':
-        beam.projectileSpeed += def.valuePerLevel;
+      }
+      case 'faster_encouragement': {
+        const beam = AbilitySystem.getAbilityById('listening_beam');
+        if (beam) beam.projectileSpeed += def.valuePerLevel;
         break;
-
+      }
       case 'swift_paws':
         p.speed += def.valuePerLevel;
         break;
-
       case 'braver_heart':
         p.maxHp += def.valuePerLevel;
-        // Also heal by the same amount — gaining Courage feels more rewarding
         p.recover(def.valuePerLevel);
         break;
-
       case 'take_a_breather':
         p.recover(def.healAmount);
         break;
-
       case 'bigger_kindness_radius':
         p.magnetRadius += def.valuePerLevel;
         break;
@@ -106,37 +118,58 @@ const UpgradeSystem = {
     return this.levels[upgradeId] || 0;
   },
 
-  // Returns a short string describing what this pick will do
   getEffectText(def, game) {
-    if (def.isInstant) {
-      return `Restore ${def.healAmount} Courage`;
+    if (def.type === 'learn_ability') return 'Learn a brand-new ability!';
+
+    if (def.type === 'upgrade_ability') {
+      const ability = AbilitySystem.getAbilityById(def.abilityId);
+      if (!ability) return `+${def.valuePerLevel}`;
+
+      if (def.stat === 'kindnessPower') {
+        return `${ability.kindnessPower} → ${ability.kindnessPower + def.valuePerLevel} Kindness Power`;
+      }
+      if (def.stat === 'cooldown') {
+        const next = Math.max(0.2, ability.cooldown + def.valuePerLevel);
+        return `${ability.cooldown.toFixed(1)}s → ${next.toFixed(1)}s cooldown`;
+      }
+      if (def.stat === 'aoeRadius' || def.stat === 'maxRange') {
+        const cur = ability.aoeRadius || ability.maxRange || 0;
+        return `${Math.round(cur)} → ${Math.round(cur + def.valuePerLevel)} px range`;
+      }
+      if (def.stat === 'bubbleCount') {
+        return `${ability.bubbleCount} → ${ability.bubbleCount + def.valuePerLevel} orbs`;
+      }
+      if (def.stat === 'starCount') {
+        return `${ability.starCount} → ${ability.starCount + def.valuePerLevel} stars`;
+      }
+      return `+${def.valuePerLevel}`;
     }
 
-    // For upgrades where showing absolute current values is more useful,
-    // we calculate directly from the live ability/player stat
+    if (def.isInstant) return `Restore ${def.healAmount} Courage`;
+
     switch (def.id) {
       case 'stronger_listening': {
-        const beam = AbilitySystem.abilities[0];
+        const beam = AbilitySystem.getAbilityById('listening_beam');
+        if (!beam) return `+${def.valuePerLevel}`;
         return `${beam.kindnessPower} → ${beam.kindnessPower + def.valuePerLevel} Kindness Power`;
       }
       case 'quicker_helping': {
-        const beam  = AbilitySystem.abilities[0];
-        const newCD = Math.max(0.1, beam.cooldown - def.valuePerLevel);
-        return `${beam.cooldown.toFixed(2)}s → ${newCD.toFixed(2)}s cooldown`;
+        const beam = AbilitySystem.getAbilityById('listening_beam');
+        if (!beam) return `+${def.valuePerLevel}`;
+        const next = Math.max(0.1, beam.cooldown - def.valuePerLevel);
+        return `${beam.cooldown.toFixed(2)}s → ${next.toFixed(2)}s cooldown`;
       }
       case 'faster_encouragement': {
-        const beam = AbilitySystem.abilities[0];
+        const beam = AbilitySystem.getAbilityById('listening_beam');
+        if (!beam) return `+${def.valuePerLevel}`;
         return `${beam.projectileSpeed} → ${beam.projectileSpeed + def.valuePerLevel} px/s`;
       }
-      case 'swift_paws': {
+      case 'swift_paws':
         return `${game.player.speed} → ${game.player.speed + def.valuePerLevel} px/s`;
-      }
-      case 'braver_heart': {
+      case 'braver_heart':
         return `${game.player.maxHp} → ${game.player.maxHp + def.valuePerLevel} max Courage`;
-      }
-      case 'bigger_kindness_radius': {
+      case 'bigger_kindness_radius':
         return `${game.player.magnetRadius} → ${game.player.magnetRadius + def.valuePerLevel} px range`;
-      }
       default:
         return `+${def.valuePerLevel}`;
     }

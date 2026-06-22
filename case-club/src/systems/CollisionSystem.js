@@ -31,11 +31,19 @@ const CollisionSystem = {
       for (const creature of creatures) {
         if (!creature.active) continue;
 
+        // Piercing projectiles (e.g. boomerang) track which creatures they've already hit
+        if (proj.hitCreatures && proj.hitCreatures.has(creature)) continue;
+
         if (this.circlesOverlap(
           proj.x, proj.y, proj.radius,
           creature.x, creature.y, creature.radius
         )) {
-          proj.active = false;
+          if (proj.piercing) {
+            // Record hit so we don't hit the same creature again on this leg of the trip
+            proj.hitCreatures.add(creature);
+          } else {
+            proj.active = false;
+          }
 
           const wasCalmed = creature.takeDamage(proj.kindnessPower);
           creature.applyKnockback(proj.x, proj.y);
@@ -44,7 +52,8 @@ const CollisionSystem = {
 
           if (wasCalmed) calmedCreatures.push(creature);
 
-          break;  // Each projectile hits exactly one creature
+          // Non-piercing: one hit per projectile
+          if (!proj.piercing) break;
         }
       }
     }

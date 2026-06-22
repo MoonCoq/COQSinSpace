@@ -454,17 +454,25 @@ const ProceduralSprites = {
     ctx.restore();
   },
 
-  // --- Listening Beam Projectile ---
-  // Drawn at (worldX, worldY). age is seconds since spawn.
+  // --- Kindness Projectiles ---
+  // Dispatches to the correct visual based on projectile type.
   drawProjectile(ctx, worldX, worldY, age, type) {
+    switch (type) {
+      case 'fairness_boomerang': return this._drawBoomerang(ctx, worldX, worldY, age);
+      case 'kindness_bubble':    return this._drawBubble(ctx, worldX, worldY, age);
+      case 'teamwork_star':      return this._drawStar(ctx, worldX, worldY, age);
+      default:                   return this._drawBeam(ctx, worldX, worldY, age);
+    }
+  },
+
+  // Listening Beam — cyan orb with sparkle cross
+  _drawBeam(ctx, worldX, worldY, age) {
     ctx.save();
     ctx.translate(worldX, worldY);
 
-    // Gentle pulse
     const pulse = 1 + Math.sin(age * 14) * 0.15;
     const r     = 10 * pulse;
 
-    // Outer glow
     const grd = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 2.8);
     grd.addColorStop(0,   'rgba(100, 210, 255, 0.7)');
     grd.addColorStop(0.5, 'rgba(60,  150, 255, 0.35)');
@@ -474,28 +482,141 @@ const ProceduralSprites = {
     ctx.arc(0, 0, r * 2.8, 0, Math.PI * 2);
     ctx.fill();
 
-    // Inner core
     ctx.fillStyle = '#c0f0ff';
     ctx.beginPath();
     ctx.arc(0, 0, r, 0, Math.PI * 2);
     ctx.fill();
 
-    // Bright center
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
     ctx.arc(0, 0, r * 0.4, 0, Math.PI * 2);
     ctx.fill();
 
-    // Sparkle cross
     ctx.strokeStyle = 'rgba(200, 240, 255, 0.8)';
     ctx.lineWidth   = 1.5;
-    const crossR    = r * 1.8;
+    const cR = r * 1.8;
     ctx.beginPath();
-    ctx.moveTo(-crossR, 0);
-    ctx.lineTo(crossR, 0);
-    ctx.moveTo(0, -crossR);
-    ctx.lineTo(0, crossR);
+    ctx.moveTo(-cR, 0); ctx.lineTo(cR, 0);
+    ctx.moveTo(0, -cR); ctx.lineTo(0, cR);
     ctx.stroke();
+
+    ctx.restore();
+  },
+
+  // Fairness Boomerang — spinning yellow/gold crescent shape
+  _drawBoomerang(ctx, worldX, worldY, age) {
+    ctx.save();
+    ctx.translate(worldX, worldY);
+    ctx.rotate(age * 7);   // Spins while flying
+
+    const r = 14;
+
+    // Glow
+    const grd = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 2.2);
+    grd.addColorStop(0,   'rgba(255, 220, 60, 0.5)');
+    grd.addColorStop(0.5, 'rgba(255, 160, 20, 0.25)');
+    grd.addColorStop(1,   'rgba(255, 120, 0, 0)');
+    ctx.fillStyle = grd;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 2.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Boomerang arc (two arms)
+    ctx.strokeStyle = '#ffe060';
+    ctx.lineWidth   = 5;
+    ctx.lineCap     = 'round';
+    ctx.beginPath();
+    ctx.arc(0, 0, r, Math.PI * 0.15, Math.PI * 0.85);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, r, Math.PI * 1.15, Math.PI * 1.85);
+    ctx.stroke();
+
+    // Center dot
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(0, 0, 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  },
+
+  // Kindness Bubble — soft green translucent orb with highlight
+  _drawBubble(ctx, worldX, worldY, age) {
+    ctx.save();
+    ctx.translate(worldX, worldY);
+
+    const r     = 15;
+    const pulse = 1 + Math.sin(age * 6) * 0.08;
+
+    // Outer glow
+    const grd = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 2.4 * pulse);
+    grd.addColorStop(0,   'rgba(100, 255, 180, 0.4)');
+    grd.addColorStop(0.5, 'rgba(60,  200, 140, 0.2)');
+    grd.addColorStop(1,   'rgba(40,  150, 100, 0)');
+    ctx.fillStyle = grd;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 2.4 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Bubble shell (translucent)
+    ctx.fillStyle = 'rgba(130, 255, 200, 0.35)';
+    ctx.beginPath();
+    ctx.arc(0, 0, r * pulse, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Bubble rim
+    ctx.strokeStyle = 'rgba(180, 255, 220, 0.7)';
+    ctx.lineWidth   = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * pulse, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Highlight glint (upper-left)
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+    ctx.beginPath();
+    ctx.ellipse(-r * 0.35, -r * 0.35, r * 0.25, r * 0.15, -Math.PI / 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  },
+
+  // Teamwork Star — golden four-point star
+  _drawStar(ctx, worldX, worldY, age) {
+    ctx.save();
+    ctx.translate(worldX, worldY);
+    ctx.rotate(age * 5);
+
+    const r = 11;
+
+    // Glow
+    const grd = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 2.5);
+    grd.addColorStop(0,   'rgba(255, 230, 80, 0.6)');
+    grd.addColorStop(0.5, 'rgba(255, 180, 20, 0.3)');
+    grd.addColorStop(1,   'rgba(255, 140,  0, 0)');
+    ctx.fillStyle = grd;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 2.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Four-point star shape
+    ctx.fillStyle = '#ffd040';
+    ctx.beginPath();
+    const outer = r, inner = r * 0.4;
+    for (let i = 0; i < 8; i++) {
+      const angle = (i / 8) * Math.PI * 2 - Math.PI / 2;
+      const rad   = i % 2 === 0 ? outer : inner;
+      if (i === 0) ctx.moveTo(Math.cos(angle) * rad, Math.sin(angle) * rad);
+      else         ctx.lineTo(Math.cos(angle) * rad, Math.sin(angle) * rad);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    // White center
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.25, 0, Math.PI * 2);
+    ctx.fill();
 
     ctx.restore();
   },

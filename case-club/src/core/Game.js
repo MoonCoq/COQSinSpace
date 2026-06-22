@@ -178,9 +178,26 @@ class Game {
       if (c.active) c.update(dt, p.x, p.y);
     }
 
-    // 5. Ability system → new projectiles
-    const newProj = AbilitySystem.update(dt, p, this.creatures);
-    for (const pr of newProj) this.projectiles.push(pr);
+    // 5. Ability system → new projectiles + AoE calming
+    const abilityResult = AbilitySystem.update(dt, p, this.creatures);
+    for (const pr of abilityResult.projectiles) this.projectiles.push(pr);
+    for (const e  of abilityResult.effects)     this.effects.push(e);
+
+    // Floating hit numbers from AoE abilities (e.g. Calm Circle)
+    for (const evt of abilityResult.hitEvents) {
+      this._spawnFloatText(
+        `✦ ${evt.kindnessPower}`,
+        evt.creature.x,
+        evt.creature.y - evt.creature.displayRadius - 10,
+        '#60e8ff'
+      );
+    }
+    // Creatures calmed by AoE abilities (e.g. Calm Circle)
+    for (const c of abilityResult.calmedCreatures) {
+      this.chaosCalmed++;
+      this.effects.push(new CalmingEffect(c.x, c.y));
+      SparkSystem.spawnFromCreature(c, this.sparks);
+    }
 
     // 6. Move projectiles
     for (const pr of this.projectiles) {

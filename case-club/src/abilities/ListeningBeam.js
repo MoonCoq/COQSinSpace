@@ -1,37 +1,47 @@
 // =============================================
 // ListeningBeam.js — Case's starter ability.
-// Automatically fires a kindness projectile
-// at the nearest chaos creature on cooldown.
-// If no creatures are present, waits silently.
+// Fires a kindness projectile at the nearest
+// chaos creature whenever the cooldown expires.
 // =============================================
 
 class ListeningBeam extends KindnessAbility {
   constructor() {
     const cfg = GameConfig.ABILITIES.LISTENING_BEAM;
     super({
+      abilityId:     'listening_beam',
       name:          'Listening Beam',
       cooldown:      cfg.COOLDOWN,
       kindnessPower: cfg.KINDNESS_POWER,
     });
-    // projectileSpeed is stored on the ability so upgrades can modify it
     this.projectileSpeed = cfg.PROJECTILE_SPEED;
   }
 
-  // Returns the nearest active chaos creature to the given position,
-  // or null if no creatures exist. Uses squared distance to avoid sqrt.
-  findNearestTarget(fromX, fromY, creatures) {
-    let nearest       = null;
-    let nearestDistSq = Infinity;
+  fire(casePlayer, creatures) {
+    const target = this._findNearest(casePlayer.x, casePlayer.y, creatures);
+    if (!target) return { projectiles: [], effects: [], calmedCreatures: [] };
 
-    for (const creature of creatures) {
-      if (!creature.active) continue;
-      const d = MathUtils.distanceSq(fromX, fromY, creature.x, creature.y);
-      if (d < nearestDistSq) {
-        nearestDistSq = d;
-        nearest = creature;
+    const cfg  = GameConfig.ABILITIES.LISTENING_BEAM;
+    const proj = new KindnessProjectile(
+      casePlayer.x, casePlayer.y,
+      target.x,     target.y,
+      {
+        kindnessPower: this.kindnessPower,
+        speed:         this.projectileSpeed,
+        radius:        cfg.PROJECTILE_RADIUS,
+        maxAge:        cfg.PROJECTILE_MAX_AGE,
+        type:          'listening_beam',
       }
-    }
+    );
+    return { projectiles: [proj], effects: [], calmedCreatures: [] };
+  }
 
+  _findNearest(fromX, fromY, creatures) {
+    let nearest = null, nearestDistSq = Infinity;
+    for (const c of creatures) {
+      if (!c.active) continue;
+      const d = MathUtils.distanceSq(fromX, fromY, c.x, c.y);
+      if (d < nearestDistSq) { nearestDistSq = d; nearest = c; }
+    }
     return nearest;
   }
 }

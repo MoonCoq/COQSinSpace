@@ -1,68 +1,85 @@
 // =============================================
-// AbilitySystem.js — Manages all of Case's
-// kindness abilities. Each frame it ticks every
-// ability and creates a projectile when the
-// cooldown is ready.
+// AbilitySystem.js — Owns and drives all of
+// Case's kindness abilities.
 //
-// Returns new KindnessProjectile objects so
-// Game.js can add them to the projectile array.
+// Each frame it ticks every learned ability and
+// calls fire() when the cooldown expires.
+// Returns combined results to Game.js.
+//
+// AbilitySystem.update() returns:
+//   { projectiles, effects, calmedCreatures, hitEvents }
 // =============================================
 
 const AbilitySystem = {
 
+  // All currently-learned abilities in display order.
+  // Case always starts with Listening Beam (index 0).
   abilities: [],
 
   init() {
-    // Case starts with the Listening Beam
     this.abilities = [ new ListeningBeam() ];
   },
 
-  // Called every frame. Returns an array of new projectiles (may be empty).
+  // Called every frame. Returns all new projectiles and effects produced
+  // by any ability that fired this frame.
   update(dt, casePlayer, creatures) {
-    const newProjectiles = [];
+    const projectiles     = [];
+    const effects         = [];
+    const calmedCreatures = [];
+    const hitEvents       = [];
 
     for (const ability of this.abilities) {
-      const fired = ability.update(dt);
-      if (fired) {
-        const projectile = this._fire(ability, casePlayer, creatures);
-        if (projectile) newProjectiles.push(projectile);
+      if (!ability.tick(dt)) continue;
+
+      const result = ability.fire(casePlayer, creatures);
+      for (const p  of result.projectiles)     projectiles.push(p);
+      for (const e  of result.effects)         effects.push(e);
+      for (const c  of result.calmedCreatures) calmedCreatures.push(c);
+      if (result.hitEvents) {
+        for (const h of result.hitEvents) hitEvents.push(h);
       }
     }
 
-    return newProjectiles;
+    return { projectiles, effects, calmedCreatures, hitEvents };
   },
 
-  // Dispatches to the correct firing method for each ability type
-  _fire(ability, casePlayer, creatures) {
-    if (ability instanceof ListeningBeam) {
-      return this._fireListeningBeam(ability, casePlayer, creatures);
+  // ── Ability management ───────────────────────────────────────────────────────
+
+  hasAbility(abilityId) {
+    return this.abilities.some(a => a.abilityId === abilityId);
+  },
+
+  getAbilityById(abilityId) {
+    return this.abilities.find(a => a.abilityId === abilityId) || null;
+  },
+
+  learnAbility(abilityId) {
+    if (this.hasAbility(abilityId)) return;
+
+    const map = {
+      fairness_boomerang: () => new FairnessBoomerang(),
+      kindness_bubbles:   () => new KindnessBubbles(),
+      calm_circle:        () => new CalmCircle(),
+      teamwork_stars:     () => new TeamworkStars(),
+    };
+
+    const factory = map[abilityId];
+    if (factory) this.abilities.push(factory());
+  },
+
+  // Apply a stat change to a specific ability (used by upgrade_ability upgrades).
+  // stat is the property name; valuePerLevel is added directly (can be negative).
+  upgradeAbility(abilityId, stat, valuePerLevel) {
+    const ability = this.getAbilityById(abilityId);
+    if (!ability) return;
+
+    if (stat === 'cooldown') {
+      // Negative value reduces cooldown; hard floor at 0.2s
+      ability.cooldown = Math.max(0.2, ability.cooldown + valuePerLevel);
+    } else {
+      // All other stats increase directly
+      ability[stat] = (ability[stat] || 0) + valuePerLevel;
     }
-    return null;
-  },
-
-  _fireListeningBeam(ability, casePlayer, creatures) {
-    const target = ability.findNearestTarget(casePlayer.x, casePlayer.y, creatures);
-
-    // No target — don't fire into empty air
-    if (!target) return null;
-
-    const cfg = GameConfig.ABILITIES.LISTENING_BEAM;
-    return new KindnessProjectile(
-      casePlayer.x, casePlayer.y,
-      target.x,     target.y,
-      {
-        kindnessPower: ability.kindnessPower,
-        speed:         ability.projectileSpeed,  // Read from ability so upgrades take effect
-        radius:        cfg.PROJECTILE_RADIUS,
-        maxAge:        cfg.PROJECTILE_MAX_AGE,
-        type:          'listening_beam',
-      }
-    );
-  },
-
-  // Returns the primary (first) ability — used by UISystem for the charge bar
-  getPrimaryAbility() {
-    return this.abilities[0] || null;
   },
 
   reset() {
