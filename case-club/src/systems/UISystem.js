@@ -1,39 +1,25 @@
 // =============================================
-// UISystem.js — Draws all HUD and overlay UI
-// in screen space (no camera transform).
+// UISystem.js — All HUD + overlay UI in screen
+// space. Never affected by camera or shake.
+//
+// Exports two public methods:
+//   draw()         — called every frame during gameplay
+//   drawGameOver() — called when player is defeated
 // =============================================
 
 const UISystem = {
 
-  // Floating text particles ("+10 XP", "Calm!", etc.)
-  floatingTexts: [],
-
-  // Spawn a floating text at a world position
-  addFloatingText(text, worldX, worldY, color, camera) {
-    const screen = camera.worldToScreen(worldX, worldY);
-    this.floatingTexts.push({
-      text,
-      x:        screen.x,
-      y:        screen.y,
-      color:    color || '#ffffff',
-      vy:       -55,
-      timer:    0,
-      duration: 1.2,
-    });
-  },
-
-  // Main draw — called every frame after all world drawing
-  // dt is now passed so floating text moves at the right speed
+  // ── Main HUD ─────────────────────────────────────────────────────────────────
   draw(ctx, player, elapsedTime, fps, chaosCalmed, dt) {
     const W = GameConfig.INTERNAL_WIDTH;
     const H = GameConfig.INTERNAL_HEIGHT;
     const P = GameConfig.UI.PADDING;
 
     // -----------------------------------------------
-    // TOP-LEFT PANEL: Title + HP + XP
+    // TOP-LEFT: Title + Courage + XP
     // -----------------------------------------------
-    const panelW = 400, panelH = 172;
-    this._drawPanel(ctx, P - 8, P - 8, panelW, panelH);
+    const panelW = 420, panelH = 178;
+    this._panel(ctx, P - 8, P - 8, panelW, panelH);
 
     // Title
     ctx.fillStyle    = '#f0d040';
@@ -42,67 +28,79 @@ const UISystem = {
     ctx.textBaseline = 'top';
     ctx.fillText('Case Club: Kindness Quest', P + 4, P + 4);
 
-    // Level
+    // Level badge
     ctx.fillStyle = '#ffffff';
     ctx.font      = 'bold 18px sans-serif';
     ctx.fillText(`Level ${player.level}`, P + 4, P + 36);
 
-    // HP label + bar
-    ctx.fillStyle = '#ffaaaa';
-    ctx.font      = '15px sans-serif';
-    ctx.fillText('❤  HP', P + 4, P + 64);
+    // Courage label
+    const hpPct   = player.hp / player.maxHp;
+    const hpColor = hpPct > 0.6 ? GameConfig.UI.COLOR_HP_HIGH
+                  : hpPct > 0.3 ? GameConfig.UI.COLOR_HP_MID
+                  : GameConfig.UI.COLOR_HP_LOW;
 
-    const hpBarX = P + 60;
+    ctx.fillStyle = '#ffb0b0';
+    ctx.font      = 'bold 15px sans-serif';
+    ctx.fillText('❤  Courage', P + 4, P + 64);
+
+    // Courage bar
+    const hpBarX = P + 112;
     const hpBarY = P + 62;
-    this._drawBar(ctx,
-      hpBarX, hpBarY,
-      GameConfig.UI.HP_BAR_WIDTH, GameConfig.UI.HP_BAR_HEIGHT,
-      player.hp / player.maxHp,
-      GameConfig.UI.COLOR_HP_BG,
-      player.hp / player.maxHp > 0.5 ? GameConfig.UI.COLOR_HP_FILL
-        : player.hp / player.maxHp > 0.25 ? '#e08020' : '#cc2020'
-    );
+    const hpBarW = GameConfig.UI.HP_BAR_WIDTH;
+    const hpBarH = GameConfig.UI.HP_BAR_HEIGHT;
+
+    this._bar(ctx, hpBarX, hpBarY, hpBarW, hpBarH, hpPct,
+              GameConfig.UI.COLOR_HP_BG, hpColor);
+
+    // Courage text value inside bar
     ctx.fillStyle    = '#ffffff';
-    ctx.font         = '13px sans-serif';
+    ctx.font         = 'bold 13px sans-serif';
     ctx.textAlign    = 'center';
     ctx.textBaseline = 'top';
     ctx.fillText(
       `${Math.ceil(player.hp)} / ${player.maxHp}`,
-      hpBarX + GameConfig.UI.HP_BAR_WIDTH / 2, hpBarY + 4
+      hpBarX + hpBarW / 2, hpBarY + 4
     );
+
+    // Low Courage warning pulse
+    if (hpPct < 0.3) {
+      const pulse = 0.4 + Math.abs(Math.sin(Date.now() / 300)) * 0.5;
+      ctx.fillStyle = `rgba(220, 40, 40, ${pulse * 0.18})`;
+      ctx.fillRect(0, 0, W, H);
+    }
 
     // XP label + bar
     ctx.fillStyle    = '#aaffaa';
     ctx.font         = '15px sans-serif';
     ctx.textAlign    = 'left';
-    ctx.fillText('✦  XP', P + 4, P + 100);
+    ctx.fillText('✦  XP', P + 4, P + 102);
 
     const xpBarX = P + 60;
-    const xpBarY = P + 98;
-    this._drawBar(ctx,
-      xpBarX, xpBarY,
-      GameConfig.UI.XP_BAR_WIDTH, GameConfig.UI.XP_BAR_HEIGHT,
-      player.xp / player.xpThreshold,
-      GameConfig.UI.COLOR_XP_BG,
-      GameConfig.UI.COLOR_XP_FILL
-    );
+    const xpBarY = P + 100;
+    const xpBarW = GameConfig.UI.XP_BAR_WIDTH;
+    const xpBarH = GameConfig.UI.XP_BAR_HEIGHT;
+    const xpPct  = player.xp / player.xpThreshold;
+
+    this._bar(ctx, xpBarX, xpBarY, xpBarW, xpBarH, xpPct,
+              GameConfig.UI.COLOR_XP_BG, GameConfig.UI.COLOR_XP_FILL);
+
     ctx.fillStyle    = '#ffffff';
     ctx.font         = '13px sans-serif';
     ctx.textAlign    = 'center';
     ctx.fillText(
       `${player.xp} / ${player.xpThreshold}`,
-      xpBarX + GameConfig.UI.XP_BAR_WIDTH / 2, xpBarY + 1
+      xpBarX + xpBarW / 2, xpBarY + 1
     );
 
     // -----------------------------------------------
-    // TOP-RIGHT PANEL: Timer + stats
+    // TOP-RIGHT: Timer + Chaos Calmed + debug
     // -----------------------------------------------
-    const timerPanelW = 270, timerPanelH = 150;
-    this._drawPanel(ctx, W - P - timerPanelW - 8, P - 8, timerPanelW, timerPanelH);
+    const timerW = 280, timerH = 148;
+    this._panel(ctx, W - P - timerW - 8, P - 8, timerW, timerH);
 
-    const minutes = Math.floor(elapsedTime / 60);
-    const seconds = Math.floor(elapsedTime % 60);
-    const timeStr = `${String(minutes).padStart(2,'0')}:${String(seconds).padStart(2,'0')}`;
+    const mm = Math.floor(elapsedTime / 60);
+    const ss = Math.floor(elapsedTime % 60);
+    const timeStr = `${String(mm).padStart(2,'0')}:${String(ss).padStart(2,'0')}`;
 
     ctx.fillStyle    = '#f0f0f0';
     ctx.font         = 'bold 44px monospace';
@@ -110,84 +108,74 @@ const UISystem = {
     ctx.textBaseline = 'top';
     ctx.fillText(timeStr, W - P, P + 4);
 
-    // Chaos Calmed counter
     ctx.fillStyle = '#ffe080';
-    ctx.font      = 'bold 18px sans-serif';
+    ctx.font      = 'bold 20px sans-serif';
     ctx.fillText(`✨ ${chaosCalmed} Calmed`, W - P, P + 58);
 
-    ctx.fillStyle = '#aaaaaa';
+    ctx.fillStyle = '#999999';
     ctx.font      = '13px sans-serif';
-    ctx.fillText(`FPS: ${fps}`, W - P, P + 86);
+    ctx.fillText(`FPS: ${fps}`, W - P, P + 90);
 
-    ctx.fillStyle = '#888888';
+    ctx.fillStyle = '#777777';
     ctx.font      = '12px sans-serif';
     ctx.fillText(
-      `${Math.round(player.x)}, ${Math.round(player.y)}`,
-      W - P, P + 104
+      `Pos ${Math.round(player.x)}, ${Math.round(player.y)}`,
+      W - P, P + 108
     );
 
     // -----------------------------------------------
-    // BOTTOM-CENTER: Active ability charge bar
+    // BOTTOM-CENTER: Ability charge bar
     // -----------------------------------------------
     const ability    = AbilitySystem.getPrimaryAbility();
     const charge     = ability ? ability.chargePercent : 1;
-    const abilityBarW = 320, abilityBarH = 34;
-    const abilityBarX = W / 2 - abilityBarW / 2;
-    const abilityBarY = H - P - abilityBarH;
+    const abW = 320, abH = 34;
+    const abX = W / 2 - abW / 2;
+    const abY = H - P - abH;
 
-    this._drawPanel(ctx, abilityBarX - 14, abilityBarY - 26, abilityBarW + 28, abilityBarH + 36);
+    this._panel(ctx, abX - 14, abY - 28, abW + 28, abH + 38);
 
     ctx.fillStyle    = '#88ccff';
     ctx.font         = 'bold 13px sans-serif';
     ctx.textAlign    = 'center';
     ctx.textBaseline = 'top';
-    ctx.fillText(ability ? `✨ ${ability.name}` : '✨ Listening Beam', W / 2, abilityBarY - 22);
+    ctx.fillText(ability ? `✨ ${ability.name}` : '✨ Listening Beam', W / 2, abY - 24);
 
-    // Bar background
+    // Bar bg
     ctx.fillStyle = '#1a3060';
-    ctx.fillRect(abilityBarX, abilityBarY, abilityBarW, abilityBarH);
+    ctx.fillRect(abX, abY, abW, abH);
 
-    // Bar fill — glows bright when ready
-    const barColor = charge >= 1 ? '#60c0ff' : '#2060c0';
-    ctx.fillStyle  = barColor;
-    ctx.fillRect(abilityBarX, abilityBarY, abilityBarW * charge, abilityBarH);
+    // Bar fill
+    ctx.fillStyle = charge >= 1 ? '#60c0ff' : '#2060c0';
+    ctx.fillRect(abX, abY, abW * Math.min(charge, 1), abH);
 
-    // Shimmer on ready bar
+    // Shimmer when ready
     if (charge >= 1) {
-      const shimmerGrad = ctx.createLinearGradient(abilityBarX, 0, abilityBarX + abilityBarW, 0);
-      shimmerGrad.addColorStop(0,   'rgba(255,255,255,0)');
-      shimmerGrad.addColorStop(0.5, 'rgba(255,255,255,0.25)');
-      shimmerGrad.addColorStop(1,   'rgba(255,255,255,0)');
-      ctx.fillStyle = shimmerGrad;
-      ctx.fillRect(abilityBarX, abilityBarY, abilityBarW, abilityBarH);
+      const shimmer = ctx.createLinearGradient(abX, 0, abX + abW, 0);
+      shimmer.addColorStop(0,   'rgba(255,255,255,0)');
+      shimmer.addColorStop(0.5, 'rgba(255,255,255,0.28)');
+      shimmer.addColorStop(1,   'rgba(255,255,255,0)');
+      ctx.fillStyle = shimmer;
+      ctx.fillRect(abX, abY, abW, abH);
     }
 
-    ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
     ctx.lineWidth   = 1;
-    ctx.strokeRect(abilityBarX, abilityBarY, abilityBarW, abilityBarH);
+    ctx.strokeRect(abX, abY, abW, abH);
 
     ctx.fillStyle    = '#ffffff';
     ctx.font         = charge >= 1 ? 'bold 16px sans-serif' : '14px sans-serif';
     ctx.textAlign    = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(
-      charge >= 1 ? 'READY' : 'Charging…',
-      W / 2, abilityBarY + abilityBarH / 2
-    );
+    ctx.fillText(charge >= 1 ? 'READY' : 'Charging…', W / 2, abY + abH / 2);
 
     // -----------------------------------------------
-    // Floating texts
-    // -----------------------------------------------
-    this._updateAndDrawFloatingTexts(ctx, dt);
-
-    // -----------------------------------------------
-    // Move hint (fades out after 5s)
+    // Move hint (fades after 5s)
     // -----------------------------------------------
     if (elapsedTime < 5) {
       const alpha = elapsedTime < 4 ? 1 : (5 - elapsedTime);
       ctx.globalAlpha = alpha;
-      ctx.fillStyle   = 'rgba(0,0,0,0.55)';
-      ctx.fillRect(W/2 - 240, H/2 + 200, 480, 44);
+      ctx.fillStyle   = 'rgba(0,0,0,0.58)';
+      ctx.fillRect(W/2 - 245, H/2 + 200, 490, 44);
       ctx.fillStyle    = '#ffffff';
       ctx.font         = 'bold 20px sans-serif';
       ctx.textAlign    = 'center';
@@ -197,20 +185,151 @@ const UISystem = {
     }
   },
 
-  // Reusable bar (HP, XP, charge)
-  _drawBar(ctx, x, y, w, h, pct, bgColor, fillColor) {
+  // ── Game Over Overlay ─────────────────────────────────────────────────────────
+  drawGameOver(ctx, player, elapsedTime, chaosCalmed) {
+    const W = GameConfig.INTERNAL_WIDTH;
+    const H = GameConfig.INTERNAL_HEIGHT;
+
+    // Dark vignette overlay
+    ctx.fillStyle = 'rgba(5, 10, 30, 0.82)';
+    ctx.fillRect(0, 0, W, H);
+
+    // Central card
+    const cardW = 700, cardH = 520;
+    const cardX = W / 2 - cardW / 2;
+    const cardY = H / 2 - cardH / 2;
+
+    this._panel(ctx, cardX, cardY, cardW, cardH);
+
+    // Decorative star burst
+    ctx.save();
+    ctx.translate(W / 2, cardY + 90);
+    ctx.fillStyle = 'rgba(255, 220, 40, 0.12)';
+    for (let i = 0; i < 12; i++) {
+      ctx.save();
+      ctx.rotate((i / 12) * Math.PI * 2);
+      ctx.fillRect(-3, 0, 6, 90);
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // Title
+    ctx.fillStyle    = '#f0d040';
+    ctx.font         = 'bold 48px sans-serif';
+    ctx.textAlign    = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillText('Case Club Needs Your Help!', W / 2, cardY + 32);
+
+    // Encouraging subtitle (picks one based on creatures calmed)
+    const messages = [
+      `You helped calm ${chaosCalmed} chaos creature${chaosCalmed !== 1 ? 's' : ''}!`,
+      'Every act of kindness makes Case Club stronger!',
+      'Great job helping Case the Wolf!',
+      'Case is proud of how hard you tried!',
+    ];
+    const msgIdx = Math.min(Math.floor(chaosCalmed / 10), messages.length - 1);
+    ctx.fillStyle = '#c8e8ff';
+    ctx.font      = '26px sans-serif';
+    ctx.fillText(messages[msgIdx], W / 2, cardY + 96);
+
+    // Stat divider line
+    ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+    ctx.lineWidth   = 1;
+    ctx.beginPath();
+    ctx.moveTo(cardX + 60, cardY + 148);
+    ctx.lineTo(cardX + cardW - 60, cardY + 148);
+    ctx.stroke();
+
+    // Stats
+    const mm = Math.floor(elapsedTime / 60);
+    const ss = Math.floor(elapsedTime % 60);
+    const timeStr = `${String(mm).padStart(2,'0')}:${String(ss).padStart(2,'0')}`;
+
+    const stats = [
+      { label: '⏱  Time Survived',         value: timeStr },
+      { label: '✨  Chaos Calmed',          value: String(chaosCalmed) },
+      { label: '⭐  Level Reached',         value: String(player.level) },
+      { label: '📦  Reward Boxes',          value: '— (coming soon)' },
+    ];
+
+    let statY = cardY + 170;
+    for (const stat of stats) {
+      // Label
+      ctx.fillStyle    = '#aabbcc';
+      ctx.font         = '22px sans-serif';
+      ctx.textAlign    = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText(stat.label, cardX + 80, statY);
+
+      // Value
+      ctx.fillStyle = '#ffffff';
+      ctx.font      = 'bold 22px sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText(stat.value, cardX + cardW - 80, statY);
+
+      // Row divider
+      ctx.strokeStyle = 'rgba(255,255,255,0.07)';
+      ctx.lineWidth   = 1;
+      ctx.beginPath();
+      ctx.moveTo(cardX + 80,         statY + 30);
+      ctx.lineTo(cardX + cardW - 80, statY + 30);
+      ctx.stroke();
+
+      statY += 54;
+    }
+
+    // Restart button
+    const btnW = 300, btnH = 60;
+    const btnX = W / 2 - btnW / 2;
+    const btnY = cardY + cardH - 90;
+
+    // Button glow pulse
+    const pulse = 0.5 + Math.abs(Math.sin(Date.now() / 600)) * 0.5;
+    ctx.fillStyle = `rgba(80, 180, 255, ${pulse * 0.25})`;
+    ctx.beginPath();
+    ctx.roundRect(btnX - 6, btnY - 6, btnW + 12, btnH + 12, 18);
+    ctx.fill();
+
+    ctx.fillStyle = '#2060c0';
+    ctx.beginPath();
+    ctx.roundRect(btnX, btnY, btnW, btnH, 12);
+    ctx.fill();
+
+    ctx.fillStyle = '#88ccff';
+    ctx.beginPath();
+    ctx.roundRect(btnX, btnY, btnW, btnH / 2.5, [12, 12, 0, 0]);
+    ctx.fill();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font      = 'bold 24px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('▶  Try Again!', W / 2, btnY + btnH / 2);
+
+    // Keyboard hint
+    ctx.fillStyle = 'rgba(255,255,255,0.45)';
+    ctx.font      = '16px sans-serif';
+    ctx.fillText('Press  R  to restart', W / 2, btnY + btnH + 22);
+  },
+
+  // ── Shared helpers ────────────────────────────────────────────────────────────
+
+  // Reusable progress bar
+  _bar(ctx, x, y, w, h, pct, bgColor, fillColor) {
     ctx.fillStyle = bgColor;
     ctx.fillRect(x, y, w, h);
-    ctx.fillStyle = fillColor;
-    ctx.fillRect(x, y, w * Math.min(pct, 1), h);
-    ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+    if (pct > 0) {
+      ctx.fillStyle = fillColor;
+      ctx.fillRect(x, y, w * Math.min(pct, 1), h);
+    }
+    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
     ctx.lineWidth   = 1;
     ctx.strokeRect(x, y, w, h);
   },
 
   // Rounded semi-transparent dark panel
-  _drawPanel(ctx, x, y, w, h) {
-    const r = 10;
+  _panel(ctx, x, y, w, h) {
+    const r = 12;
     ctx.fillStyle = GameConfig.UI.COLOR_PANEL_BG;
     ctx.beginPath();
     ctx.moveTo(x + r, y);
@@ -224,32 +343,9 @@ const UISystem = {
     ctx.arcTo(x,     y,     x + r, y,         r);
     ctx.closePath();
     ctx.fill();
-
-    ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+    ctx.strokeStyle = 'rgba(255,255,255,0.10)';
     ctx.lineWidth   = 1;
     ctx.stroke();
-  },
-
-  _updateAndDrawFloatingTexts(ctx, dt) {
-    this.floatingTexts = this.floatingTexts.filter(ft => {
-      ft.timer += dt;
-      ft.y     += ft.vy * dt;
-      const alpha = 1 - ft.timer / ft.duration;
-      if (ft.timer >= ft.duration) return false;
-
-      ctx.globalAlpha  = alpha;
-      ctx.font         = 'bold 22px sans-serif';
-      ctx.textAlign    = 'center';
-      ctx.textBaseline = 'middle';
-
-      ctx.fillStyle = 'rgba(0,0,0,0.5)';
-      ctx.fillText(ft.text, ft.x + 1, ft.y + 1);
-      ctx.fillStyle = ft.color;
-      ctx.fillText(ft.text, ft.x, ft.y);
-
-      ctx.globalAlpha = 1;
-      return true;
-    });
   },
 
 };

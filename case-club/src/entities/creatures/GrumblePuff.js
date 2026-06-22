@@ -1,20 +1,20 @@
 // =============================================
 // GrumblePuff.js — Slow, fluffy purple chaos
-// creature that represents grumpiness and
-// frustration. Medium health, plods toward Case.
+// creature. Medium HP. Represents grumpiness.
 // =============================================
 
 class GrumblePuff extends ChaosCreature {
   constructor(x, y) {
+    const cfg = GameConfig.CREATURES.GRUMBLE_PUFF;
     super(x, y, {
-      hp:       40,
-      speed:    65,
-      radius:   30,   // Collision circle (fair, smaller than visual)
-      displayR: 42,   // Visual radius
+      hp:       cfg.HP,
+      speed:    cfg.SPEED,
+      radius:   cfg.RADIUS,
+      displayR: cfg.DISPLAY,
+      damage:   cfg.DAMAGE,
       type:     'grumble_puff',
     });
 
-    // Animation timers
     this.wobbleTimer = Math.random() * Math.PI * 2;
     this.squishTimer = Math.random() * Math.PI * 2;
   }

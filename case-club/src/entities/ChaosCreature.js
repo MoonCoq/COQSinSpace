@@ -1,7 +1,7 @@
 // =============================================
 // ChaosCreature.js — Base class for all chaos
-// creatures. Subclasses override draw() to
-// give each type its own look.
+// creatures. Handles movement, knockback,
+// hit-flash, and HP. Subclasses override draw().
 // =============================================
 
 class ChaosCreature {
@@ -11,44 +11,81 @@ class ChaosCreature {
     this.hp       = config.hp       || 12;
     this.maxHp    = config.hp       || 12;
     this.speed    = config.speed    || 60;
-    this.radius   = config.radius   || 24;   // Collision radius (smaller than visual)
-    this.displayR = config.displayR || config.radius || 24;  // Visual radius
-    this.damage   = config.damage   || 8;    // Contact damage per second (future use)
-    this.xpDrop   = config.xpDrop   || 10;  // XP granted when calmed (future use)
+    this.radius   = config.radius   || 24;     // Collision circle
+    this.displayR = config.displayR || 24;     // Visual size (can be larger than collision)
+    this.damage   = config.damage   || 10;     // Courage Points removed per hit
+    this.xpDrop   = config.xpDrop   || 10;    // Future: XP granted when calmed
     this.active   = true;
     this.type     = config.type     || 'generic';
+
+    // Knockback — separate velocity applied on projectile hit, decays over time
+    this.knockbackVx = 0;
+    this.knockbackVy = 0;
+
+    // Hit flash — > 0 while the white flash overlay is visible
+    this.hitFlashTimer = 0;
+    this.hitFlashMax   = 0.15;  // Duration of the white flash in seconds
   }
 
-  // Move toward a world position at this creature's speed
+  // ── Update ──────────────────────────────────────────────────────────────────
+  update(dt, targetX, targetY) {
+    // Decay knockback velocity (exponential friction)
+    const friction = GameConfig.KNOCKBACK.FRICTION;
+    this.knockbackVx *= Math.max(0, 1 - friction * dt);
+    this.knockbackVy *= Math.max(0, 1 - friction * dt);
+
+    // Apply knockback displacement
+    this.x += this.knockbackVx * dt;
+    this.y += this.knockbackVy * dt;
+
+    // Move toward the player (regular AI movement)
+    this.moveToward(targetX, targetY, dt);
+
+    // Tick hit flash
+    this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
+  }
+
   moveToward(targetX, targetY, dt) {
     const dir = MathUtils.normalize(targetX - this.x, targetY - this.y);
     this.x   += dir.x * this.speed * dt;
     this.y   += dir.y * this.speed * dt;
   }
 
-  // Called each frame. Subclasses can override to add animation timers.
-  update(dt, targetX, targetY) {
-    this.moveToward(targetX, targetY, dt);
-  }
+  // ── Hit response ────────────────────────────────────────────────────────────
 
-  // Apply kindness damage to this creature.
-  // Returns true if the creature was just calmed (reached 0 HP).
+  // Called when a kindness projectile hits this creature.
+  // Returns true if the creature was just calmed (HP reached 0).
   takeDamage(amount) {
     this.hp -= amount;
+    this.hitFlashTimer = this.hitFlashMax;
     if (this.hp <= 0) {
       this.hp     = 0;
       this.active = false;
-      return true;  // Calmed!
+      return true; // Calmed!
     }
     return false;
   }
 
-  // Override in subclasses for unique visuals
+  // Push the creature away from the projectile impact point.
+  applyKnockback(fromX, fromY) {
+    const force = GameConfig.KNOCKBACK.FORCE;
+    const dir   = MathUtils.normalize(this.x - fromX, this.y - fromY);
+    // If the projectile hit dead-center, push in a random direction
+    this.knockbackVx = (dir.x || MathUtils.randFloat(-1, 1)) * force;
+    this.knockbackVy = (dir.y || MathUtils.randFloat(-1, 1)) * force;
+  }
+
+  // Whether the hit-flash white overlay should be drawn this frame
+  get isFlashing() {
+    return this.hitFlashTimer > 0;
+  }
+
+  // ── Draw ────────────────────────────────────────────────────────────────────
+  // Subclasses override this. The generic fallback draws a grey circle.
   draw(ctx) {
-    // Generic fallback — grey circle
     ctx.fillStyle = '#aaaaaa';
     ctx.beginPath();
-    ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+    ctx.arc(this.x, this.y, this.displayR, 0, Math.PI * 2);
     ctx.fill();
   }
 }

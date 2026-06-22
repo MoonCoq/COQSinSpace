@@ -1,7 +1,8 @@
 // =============================================
 // Case.js — The player entity.
-// Stores all player state and handles movement.
-// Drawing is handled by Renderer.js.
+// Owns all player state: position, Courage
+// (HP), invincibility window, visual flash,
+// movement, and XP/level tracking.
 // =============================================
 
 class CasePlayer {
@@ -10,44 +11,49 @@ class CasePlayer {
     this.x = worldX;
     this.y = worldY;
 
-    // Stats — pulled from config so they're easy to tweak
-    this.speed         = GameConfig.CASE.SPEED;
-    this.hp            = GameConfig.CASE.START_HP;
-    this.maxHp         = GameConfig.CASE.MAX_HP;
-    this.level         = GameConfig.CASE.START_LEVEL;
-    this.xp            = 0;
-    this.pickupRadius  = GameConfig.CASE.PICKUP_RADIUS;
+    // --- Stats ---
+    this.speed        = GameConfig.CASE.SPEED;
+    this.maxHp        = GameConfig.CASE.MAX_HP;
+    this.hp           = GameConfig.CASE.START_HP;   // "Courage Points" in the UI
+    this.level        = GameConfig.CASE.START_LEVEL;
+    this.xp           = 0;
+    this.pickupRadius = GameConfig.CASE.PICKUP_RADIUS;
 
-    // Sprite sizing
-    this.spriteSize    = GameConfig.CASE.SPRITE_SIZE;      // 182
-    this.collisionR    = GameConfig.CASE.COLLISION_RADIUS; // 28
+    // --- Sprite & collision ---
+    this.spriteSize = GameConfig.CASE.SPRITE_SIZE;      // 182px
+    this.collisionR = GameConfig.CASE.COLLISION_RADIUS; // 28px (much smaller than sprite)
 
-    // Visual state
-    this.facingLeft    = false;   // Flip sprite when moving left
-    this.bobOffset     = 0;       // Vertical idle bob (animated)
-    this.bobTimer      = 0;
-
-    // Velocity this frame (set by update, read by renderer for effects)
+    // --- Visual state ---
+    this.facingLeft = false;
+    this.bobOffset  = 0;
+    this.bobTimer   = 0;
     this.vx = 0;
     this.vy = 0;
+
+    // --- Invincibility (recovery window after a hit) ---
+    // invincibilityTimer counts DOWN to 0 — while > 0 Case cannot lose Courage.
+    this.invincibilityTimer = 0;
+    // flashTimer counts UP continuously — used to compute the flicker phase.
+    this.flashTimer = 0;
+
+    // --- Contact state (set by Game.js each frame) ---
+    this.isTouched = false;
   }
 
-  // Called every frame. dt = seconds since last frame.
+  // ── Update ──────────────────────────────────────────────────────────────────
   update(dt) {
     this._handleMovement(dt);
     this._handleBob(dt);
+    this._tickInvincibility(dt);
   }
 
   _handleMovement(dt) {
-    let dx = 0;
-    let dy = 0;
-
+    let dx = 0, dy = 0;
     if (Input.left)  dx -= 1;
     if (Input.right) dx += 1;
     if (Input.up)    dy -= 1;
     if (Input.down)  dy += 1;
 
-    // Normalize diagonal movement so it isn't faster
     if (dx !== 0 || dy !== 0) {
       const norm = MathUtils.normalize(dx, dy);
       dx = norm.x;
@@ -56,47 +62,60 @@ class CasePlayer {
 
     this.vx = dx * this.speed;
     this.vy = dy * this.speed;
-
     this.x += this.vx * dt;
     this.y += this.vy * dt;
 
-    // Track facing for sprite flip
     if (dx < 0) this.facingLeft = true;
     if (dx > 0) this.facingLeft = false;
 
-    // Clamp within world bounds
     const half = this.spriteSize / 2;
     this.x = MathUtils.clamp(this.x, half, GameConfig.WORLD_WIDTH  - half);
     this.y = MathUtils.clamp(this.y, half, GameConfig.WORLD_HEIGHT - half);
   }
 
-  // Gentle idle bob animation
   _handleBob(dt) {
-    this.bobTimer += dt * 2.5;
-    this.bobOffset = Math.sin(this.bobTimer) * 4;
+    this.bobTimer  += dt * 2.5;
+    this.bobOffset  = Math.sin(this.bobTimer) * 4;
   }
 
-  // Returns true if a point is within pickup radius
-  canPickUp(worldX, worldY) {
-    return MathUtils.distanceSq(this.x, this.y, worldX, worldY)
-           < this.pickupRadius * this.pickupRadius;
+  _tickInvincibility(dt) {
+    if (this.invincibilityTimer > 0) {
+      this.invincibilityTimer = Math.max(0, this.invincibilityTimer - dt);
+      this.flashTimer         += dt;
+    }
   }
 
-  // Heal by amount, capped at maxHp
-  heal(amount) {
+  // ── Invincibility helpers ────────────────────────────────────────────────────
+  get isInvincible() {
+    return this.invincibilityTimer > 0;
+  }
+
+  // Returns false on flicker frames so the renderer can hide the sprite briefly.
+  get isFlashVisible() {
+    if (!this.isInvincible) return true;
+    return Math.sin(this.flashTimer * GameConfig.CASE.FLASH_SPEED) > 0;
+  }
+
+  // ── Courage (HP) ────────────────────────────────────────────────────────────
+
+  // Returns true if damage was actually applied (false if still invincible).
+  takeDamage(amount) {
+    if (this.isInvincible) return false;
+    this.hp = Math.max(0, this.hp - amount);
+    this.invincibilityTimer = GameConfig.CASE.INVINCIBILITY_DURATION;
+    this.flashTimer = 0;
+    return true;
+  }
+
+  recover(amount) {
     this.hp = Math.min(this.maxHp, this.hp + amount);
   }
 
-  // Take damage (will be used when chaos creatures arrive)
-  takeDamage(amount) {
-    this.hp = Math.max(0, this.hp - amount);
-  }
-
-  get isDead() {
+  get isDefeated() {
     return this.hp <= 0;
   }
 
-  // How much XP is needed to reach the next level?
+  // ── XP / Leveling ───────────────────────────────────────────────────────────
   get xpThreshold() {
     return Math.floor(
       GameConfig.XP.BASE_THRESHOLD *
@@ -104,14 +123,19 @@ class CasePlayer {
     );
   }
 
-  // Add XP and handle level-ups. Returns true if a level-up occurred.
   addXP(amount) {
     this.xp += amount;
     if (this.xp >= this.xpThreshold) {
       this.xp -= this.xpThreshold;
       this.level += 1;
-      return true; // Signal level-up to the game
+      return true;
     }
     return false;
+  }
+
+  // ── Pickup ──────────────────────────────────────────────────────────────────
+  canPickUp(worldX, worldY) {
+    return MathUtils.distanceSq(this.x, this.y, worldX, worldY)
+           < this.pickupRadius * this.pickupRadius;
   }
 }

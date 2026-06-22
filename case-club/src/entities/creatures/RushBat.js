@@ -1,22 +1,22 @@
 // =============================================
 // RushBat.js — Fast, small orange chaos
-// creature that represents rushing without
-// thinking. Low health, darts toward Case.
+// creature. Low HP. Represents rushing without
+// thinking.
 // =============================================
 
 class RushBat extends ChaosCreature {
   constructor(x, y) {
+    const cfg = GameConfig.CREATURES.RUSH_BAT;
     super(x, y, {
-      hp:       20,
-      speed:    135,
-      radius:   18,   // Collision circle
-      displayR: 26,   // Visual radius
+      hp:       cfg.HP,
+      speed:    cfg.SPEED,
+      radius:   cfg.RADIUS,
+      displayR: cfg.DISPLAY,
+      damage:   cfg.DAMAGE,
       type:     'rush_bat',
     });
 
-    // Wing flap animation
     this.wingTimer  = Math.random() * Math.PI * 2;
-    // Slight vertical weave to look like flying
     this.weaveTimer = Math.random() * Math.PI * 2;
     this.weaveAmp   = MathUtils.randFloat(10, 22);
   }
@@ -28,7 +28,6 @@ class RushBat extends ChaosCreature {
   }
 
   draw(ctx) {
-    // Apply vertical weave offset for flying feel
     const weaveY = Math.sin(this.weaveTimer) * this.weaveAmp * 0.3;
     ProceduralSprites.drawRushBat(
       ctx, this.x, this.y + weaveY,
