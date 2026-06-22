@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Case Club: Kindness Quest</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="game-container">
+    <canvas id="game-canvas"></canvas>
+  </div>
+
+  <!-- Config and utilities load first -->
+  <script src="src/config/GameConfig.js"></script>
+  <script src="src/core/MathUtils.js"></script>
+  <script src="src/core/Input.js"></script>
+  <script src="src/core/Camera.js"></script>
+
+  <!-- Procedural art before entities that use it -->
+  <script src="src/assets/ProceduralSprites.js"></script>
+
+  <!-- Entities -->
+  <script src="src/entities/Case.js"></script>
+  <script src="src/entities/ChaosCreature.js"></script>
+  <script src="src/entities/KindnessSpark.js"></script>
+  <script src="src/entities/RewardBox.js"></script>
+  <script src="src/entities/KindnessAbility.js"></script>
+
+  <!-- Systems -->
+  <script src="src/systems/CollisionSystem.js"></script>
+  <script src="src/systems/AbilitySystem.js"></script>
+  <script src="src/systems/Spawner.js"></script>
+  <script src="src/systems/Renderer.js"></script>
+  <script src="src/systems/UISystem.js"></script>
+
+  <!-- Core game loop last -->
+  <script src="src/core/Game.js"></script>
+  <script src="src/main.js"></script>
+</body>
+</html>

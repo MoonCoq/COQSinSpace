@@ -1,0 +1,37 @@
+/* =============================================
+   Case Club: Kindness Quest — Global Styles
+   ============================================= */
+
+/* Remove all default browser spacing */
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+/* Deep blue-green sky as the page background */
+body {
+  background-color: #1a2a3a;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+
+/* The container sizes itself via JavaScript to maintain 16:9 */
+#game-container {
+  position: relative;
+  /* Width and height are set dynamically in canvas.js */
+}
+
+/* The canvas fills its container exactly */
+#game-canvas {
+  display: block;
+  /* Internal resolution is 1920x1080 — JS handles scaling */
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  cursor: default;
+}
