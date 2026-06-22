@@ -1,0 +1,36 @@
+/* =============================================
+   Case Club: Kindness Quest — Global Styles
+   ============================================= */
+
+/* Remove all default browser spacing */
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+/* Dark background fills the whole viewport */
+html, body {
+  width: 100%;
+  height: 100%;
+  background: #0d1b2a;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  overflow: hidden;
+}
+
+/* Centred letterbox container — sized by JS */
+#game-container {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+/* Canvas fills its container exactly */
+#game-canvas {
+  display: block;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
