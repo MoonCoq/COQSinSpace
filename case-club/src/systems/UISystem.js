@@ -312,6 +312,147 @@ const UISystem = {
     ctx.fillText('Press  R  to restart', W / 2, btnY + btnH + 22);
   },
 
+  // ── Level-Up Screen ───────────────────────────────────────────────────────────
+  // upgradeCardRects is updated each draw so Game.js can do click detection
+  upgradeCardRects: [],
+
+  drawLevelUp(ctx, player, upgrades, game) {
+    const W = GameConfig.INTERNAL_WIDTH;
+    const H = GameConfig.INTERNAL_HEIGHT;
+
+    // Dark overlay behind the cards
+    ctx.fillStyle = 'rgba(5, 12, 35, 0.88)';
+    ctx.fillRect(0, 0, W, H);
+
+    // Animated star shimmer in the background
+    const shimmerPhase = Date.now() / 800;
+    for (let i = 0; i < 16; i++) {
+      const sx    = W * 0.1 + (i % 4) * W * 0.27;
+      const sy    = 80 + Math.floor(i / 4) * 240;
+      const alpha = 0.06 + Math.abs(Math.sin(shimmerPhase + i)) * 0.08;
+      ctx.fillStyle = `rgba(200, 220, 255, ${alpha})`;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Title
+    ctx.fillStyle    = '#ffd040';
+    ctx.font         = 'bold 52px sans-serif';
+    ctx.textAlign    = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillText('✨  Case Learned Something New!  ✨', W / 2, 40);
+
+    // Level badge
+    ctx.fillStyle = '#c8e8ff';
+    ctx.font      = 'bold 28px sans-serif';
+    ctx.fillText(`Now at Level ${player.level}`, W / 2, 112);
+
+    // Hint text
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ctx.font      = '20px sans-serif';
+    ctx.fillText('Choose one upgrade to keep growing!', W / 2, 154);
+
+    // --- Upgrade cards ---
+    const cardW   = 510;
+    const cardH   = 380;
+    const gap     = 45;
+    const totalW  = upgrades.length * cardW + (upgrades.length - 1) * gap;
+    const startX  = W / 2 - totalW / 2;
+    const cardY   = 200;
+
+    this.upgradeCardRects = [];
+
+    for (let i = 0; i < upgrades.length; i++) {
+      const cardX = startX + i * (cardW + gap);
+      this.upgradeCardRects.push({ x: cardX, y: cardY, w: cardW, h: cardH });
+      this._drawUpgradeCard(ctx, cardX, cardY, cardW, cardH, upgrades[i], i + 1, game);
+    }
+  },
+
+  _drawUpgradeCard(ctx, x, y, w, h, def, keyNum, game) {
+    const currentLevel = UpgradeSystem.getCurrentLevel(def.id);
+    const effectText   = UpgradeSystem.getEffectText(def, game);
+    const isInstant    = def.isInstant;
+
+    // Card background
+    ctx.fillStyle = 'rgba(15, 28, 65, 0.95)';
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 18);
+    ctx.fill();
+
+    // Gold border
+    ctx.strokeStyle = '#c8a030';
+    ctx.lineWidth   = 2;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 18);
+    ctx.stroke();
+
+    // Top accent stripe
+    const accentGrad = ctx.createLinearGradient(x, y, x + w, y);
+    accentGrad.addColorStop(0,   'rgba(255, 200, 40, 0)');
+    accentGrad.addColorStop(0.5, 'rgba(255, 200, 40, 0.3)');
+    accentGrad.addColorStop(1,   'rgba(255, 200, 40, 0)');
+    ctx.fillStyle = accentGrad;
+    ctx.fillRect(x, y, w, 4);
+
+    // Icon (large, centered)
+    ctx.font         = '72px sans-serif';
+    ctx.textAlign    = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillText(def.icon, x + w / 2, y + 22);
+
+    // Name
+    ctx.fillStyle    = '#ffffff';
+    ctx.font         = 'bold 26px sans-serif';
+    ctx.textBaseline = 'top';
+    ctx.fillText(def.name, x + w / 2, y + 108);
+
+    // Divider
+    ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+    ctx.lineWidth   = 1;
+    ctx.beginPath();
+    ctx.moveTo(x + 40, y + 148);
+    ctx.lineTo(x + w - 40, y + 148);
+    ctx.stroke();
+
+    // Description
+    ctx.fillStyle    = '#aabbcc';
+    ctx.font         = '18px sans-serif';
+    ctx.textBaseline = 'top';
+    ctx.fillText(def.description, x + w / 2, y + 162);
+
+    // Level indicator (skip for instant upgrades)
+    if (!isInstant) {
+      ctx.fillStyle = 'rgba(255,255,255,0.4)';
+      ctx.font      = '15px sans-serif';
+      ctx.fillText(`Level ${currentLevel}  →  ${currentLevel + 1}`, x + w / 2, y + 202);
+    }
+
+    // Effect text (what this pick actually does)
+    ctx.fillStyle = '#60e8ff';
+    ctx.font      = 'bold 20px sans-serif';
+    ctx.fillText(effectText, x + w / 2, y + 232);
+
+    // Key hint button at the bottom
+    const btnW = 200, btnH = 48;
+    const btnX = x + w / 2 - btnW / 2;
+    const btnY = y + h - 72;
+
+    ctx.fillStyle = '#1a4a8a';
+    ctx.beginPath();
+    ctx.roundRect(btnX, btnY, btnW, btnH, 10);
+    ctx.fill();
+    ctx.strokeStyle = '#4488cc';
+    ctx.lineWidth   = 1.5;
+    ctx.stroke();
+
+    ctx.fillStyle    = '#ffffff';
+    ctx.font         = 'bold 20px sans-serif';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`Press  [${keyNum}]`, x + w / 2, btnY + btnH / 2);
+  },
+
   // ── Shared helpers ────────────────────────────────────────────────────────────
 
   // Reusable progress bar

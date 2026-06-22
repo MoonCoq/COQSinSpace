@@ -13,6 +13,8 @@ class ListeningBeam extends KindnessAbility {
       cooldown:      cfg.COOLDOWN,
       kindnessPower: cfg.KINDNESS_POWER,
     });
+    // projectileSpeed is stored on the ability so upgrades can modify it
+    this.projectileSpeed = cfg.PROJECTILE_SPEED;
   }
 
   // Returns the nearest active chaos creature to the given position,

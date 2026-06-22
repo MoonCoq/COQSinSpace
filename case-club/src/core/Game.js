@@ -2,21 +2,25 @@
 // Game.js — Central hub. Owns all game state
 // and drives the update + draw loop each frame.
 //
-// Update order (each frame, skipped when gameOver):
-//   1.  Screen shake ticks down
-//   2.  Camera follows player
-//   3.  Player moves + invincibility ticks
-//   4.  Spawner creates creatures (if under cap)
-//   5.  Creatures move toward player
-//   6.  Ability system fires projectiles
-//   7.  Projectiles move
-//   8.  Projectile vs creature collision
+// Update order (each frame, only when playing):
+//   1.  Camera follows Case
+//   2.  Case moves + invincibility ticks
+//   3.  Spawner creates creatures (if under cap)
+//   4.  Creatures chase Case
+//   5.  Ability system fires projectiles
+//   6.  Projectiles move
+//   7.  Projectile vs creature collision
 //        → knockback, floating numbers, calming effects
-//   9.  Creature vs player collision
-//        → Courage loss, invincibility, screen shake
+//        → spawn Kindness Sparks, queue level-ups
+//   8.  Creatures touch Case → Courage loss, screen shake
+//   9.  Kindness Sparks update (attraction + collection)
+//        → XP added, level-up queued
 //   10. Effects update + cull
 //   11. Game-over check
-//   12. Restart via R key (when game over)
+//
+// Paused states:
+//   levelUpPending — update halts; level-up screen shown
+//   gameOver       — update halts; game-over screen shown
 // =============================================
 
 class Game {
@@ -43,11 +47,20 @@ class Game {
     this.running  = false;
     this.gameOver = false;
 
+    // --- Level-up state ---
+    // levelUpPending: true while the upgrade-choice screen is visible
+    // pendingLevelUps: how many more level-up screens remain to show
+    // pendingUpgrades: the 3 upgrade choices currently on screen
+    this.levelUpPending  = false;
+    this.pendingLevelUps = 0;
+    this.pendingUpgrades = [];
+
     // --- Game state ---
     this.creatures   = [];
     this.projectiles = [];
-    this.effects     = [];         // CalmingEffect instances
-    this.floatTexts  = [];         // World-space floating text entries
+    this.sparks      = [];
+    this.effects     = [];
+    this.floatTexts  = [];
     this.chaosCalmed = 0;
 
     // --- Systems ---
@@ -61,18 +74,25 @@ class Game {
       GameConfig.WORLD_HEIGHT / 2
     );
 
-    // Click or tap anywhere on game-over screen to restart
-    this.canvas.addEventListener('click', () => {
-      if (this.gameOver) this._restart();
+    // Canvas clicks: handle level-up card selection OR game-over restart
+    this.canvas.addEventListener('click', (e) => {
+      if (this.levelUpPending) {
+        this._handleLevelUpClick(e);
+      } else if (this.gameOver) {
+        this._restart();
+      }
     });
 
     Input.init();
     Renderer.init();
     Spawner.init();
     AbilitySystem.init();
+    UpgradeSystem.init();
   }
 
   // ── Scaling ─────────────────────────────────────────────────────────────────
+  // Scale the CSS size of the canvas to fill the window while keeping 16:9.
+  // The internal pixel resolution stays at 1920×1080.
   _applyScale() {
     const wW    = window.innerWidth;
     const wH    = window.innerHeight;
@@ -97,33 +117,43 @@ class Game {
   _loop(timestamp) {
     if (!this.running) return;
 
+    // dt = time since last frame in seconds.
+    // Capped at 0.1s so a stall (tab hidden, breakpoint) doesn't cause a physics jump.
     const dt = Math.min((timestamp - this.lastTimestamp) / 1000, 0.1);
     this.lastTimestamp = timestamp;
 
-    // Discard first frame
+    // Discard the very first frame (dt would be near 0 from a cold start)
     if (dt > 0.09) { requestAnimationFrame((ts) => this._loop(ts)); return; }
 
-    // FPS counter
+    // FPS counter (averaged over 1 second)
     this._fpsCount++;
     this._fpsTimer += dt;
     if (this._fpsTimer >= 1) {
-      this.fps = this._fpsCount;
+      this.fps      = this._fpsCount;
       this._fpsCount = 0;
       this._fpsTimer = 0;
     }
 
-    // Always update screen shake (runs even on game-over so shake completes)
+    // Screen shake runs even during game-over so any in-progress shake completes
     ScreenShake.update(dt);
 
-    if (!this.gameOver) {
+    if (this.gameOver) {
+      if (Input.wasJustPressed('KeyR')) this._restart();
+    } else if (this.levelUpPending) {
+      this._handleLevelUpInput();
+    } else {
       this.elapsedTime += dt;
       this._update(dt);
-    } else {
-      // Only listen for restart input
-      if (Input.isDown('KeyR')) this._restart();
+
+      // After update, trigger the next queued level-up screen if one is waiting
+      if (this.pendingLevelUps > 0) {
+        this.pendingLevelUps--;
+        this._triggerLevelUp();
+      }
     }
 
     this._draw(dt);
+    Input.clearJustPressed();
 
     requestAnimationFrame((ts) => this._loop(ts));
   }
@@ -135,7 +165,7 @@ class Game {
     // 1. Camera
     this.camera.follow(p.x, p.y, dt);
 
-    // 2. Player
+    // 2. Case
     p.update(dt);
 
     // 3. Spawn creatures (respects MAX_ACTIVE cap)
@@ -161,7 +191,6 @@ class Game {
     const { calmedCreatures, hitEvents } =
       CollisionSystem.checkProjectilesVsCreatures(this.projectiles, this.creatures);
 
-    // Spawn calming effects + floating numbers for every hit
     for (const evt of hitEvents) {
       this._spawnFloatText(
         `✦ ${evt.kindnessPower}`,
@@ -170,9 +199,12 @@ class Game {
         '#60e8ff'
       );
     }
+
     for (const c of calmedCreatures) {
       this.chaosCalmed++;
       this.effects.push(new CalmingEffect(c.x, c.y));
+      // Drop Kindness Sparks at the creature's location
+      SparkSystem.spawnFromCreature(c, this.sparks);
     }
 
     // 8. Chaos creature contact → Courage loss
@@ -180,7 +212,6 @@ class Game {
     p.isTouched = touching.length > 0;
 
     if (touching.length > 0) {
-      // If multiple creatures touch Case at once, use the strongest one's impact
       const strongest = touching.reduce(
         (a, b) => a.courageImpact > b.courageImpact ? a : b
       );
@@ -192,37 +223,83 @@ class Game {
         );
         this._spawnFloatText(
           `−${strongest.courageImpact} Courage`,
-          p.x,
-          p.y - 70,
+          p.x, p.y - 70,
           '#ff6060'
         );
       }
     }
 
-    // 9. Update calming effects + floating texts
+    // 9. Kindness Sparks — attraction + collection
+    const xpGained = SparkSystem.update(dt, this.sparks, p);
+    if (xpGained > 0) {
+      const levelsGained = p.addXP(xpGained);
+      this.pendingLevelUps += levelsGained;
+      // Show a small "+N XP" text at Case's position
+      this._spawnFloatText(`+${xpGained} XP`, p.x, p.y - 90, '#ffe040');
+    }
+
+    // 10. Update effects and floating texts; cull inactive entities
     for (const e of this.effects) { if (e.active) e.update(dt); }
     this._updateFloatTexts(dt);
 
-    // 10. Cull dead entities
-    this.creatures   = this.creatures.filter(c  => c.active);
+    this.creatures   = this.creatures.filter(c   => c.active);
     this.projectiles = this.projectiles.filter(pr => pr.active);
-    this.effects     = this.effects.filter(e  => e.active);
+    this.sparks      = this.sparks.filter(s      => s.active);
+    this.effects     = this.effects.filter(e     => e.active);
 
     // 11. Game-over check
-    if (p.isDefeated) {
-      this.gameOver = true;
-    }
+    if (p.isDefeated) this.gameOver = true;
+  }
+
+  // ── Level-up ─────────────────────────────────────────────────────────────────
+
+  _triggerLevelUp() {
+    // Safety: never trigger over an active game-over screen
+    if (this.gameOver) return;
+    this.levelUpPending  = true;
+    this.pendingUpgrades = UpgradeSystem.pickUpgrades(3, this);
+  }
+
+  // Keyboard input while the upgrade screen is showing
+  _handleLevelUpInput() {
+    if (Input.wasJustPressed('Digit1')) this._selectUpgrade(0);
+    if (Input.wasJustPressed('Digit2')) this._selectUpgrade(1);
+    if (Input.wasJustPressed('Digit3')) this._selectUpgrade(2);
+  }
+
+  // Mouse/tap click on the upgrade screen
+  _handleLevelUpClick(e) {
+    // Convert browser pixel coordinates to internal canvas coordinates
+    const rect   = this.canvas.getBoundingClientRect();
+    const scaleX = this.internalW / rect.width;
+    const scaleY = this.internalH / rect.height;
+    const cx     = (e.clientX - rect.left)  * scaleX;
+    const cy     = (e.clientY - rect.top)   * scaleY;
+
+    UISystem.upgradeCardRects.forEach((r, i) => {
+      if (cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + r.h) {
+        this._selectUpgrade(i);
+      }
+    });
+  }
+
+  _selectUpgrade(index) {
+    const choice = this.pendingUpgrades[index];
+    if (!choice) return;
+
+    UpgradeSystem.apply(choice.id, this);
+    this.levelUpPending = false;
+    this.pendingUpgrades = [];
   }
 
   // ── World-space floating texts ───────────────────────────────────────────────
-  // These are drawn by Renderer (world space) so they move with the camera.
   _spawnFloatText(text, worldX, worldY, color) {
     this.floatTexts.push({
       text,
       x:        worldX,
       y:        worldY,
       color:    color || '#ffffff',
-      vy:       -70,       // px/s upward
+      vy:       -70,
       timer:    0,
       duration: 0.9,
     });
@@ -238,13 +315,17 @@ class Game {
 
   // ── Restart ──────────────────────────────────────────────────────────────────
   _restart() {
-    this.gameOver    = false;
-    this.elapsedTime = 0;
-    this.creatures   = [];
-    this.projectiles = [];
-    this.effects     = [];
-    this.floatTexts  = [];
-    this.chaosCalmed = 0;
+    this.gameOver        = false;
+    this.levelUpPending  = false;
+    this.pendingLevelUps = 0;
+    this.pendingUpgrades = [];
+    this.elapsedTime     = 0;
+    this.creatures       = [];
+    this.projectiles     = [];
+    this.sparks          = [];
+    this.effects         = [];
+    this.floatTexts      = [];
+    this.chaosCalmed     = 0;
 
     this.player = new CasePlayer(
       GameConfig.WORLD_WIDTH  / 2,
@@ -259,6 +340,7 @@ class Game {
     ScreenShake.reset();
     Spawner.reset();
     AbilitySystem.reset();
+    UpgradeSystem.reset();
   }
 
   // ── Draw ─────────────────────────────────────────────────────────────────────
@@ -271,6 +353,11 @@ class Game {
     Renderer.draw(ctx, this);
 
     UISystem.draw(ctx, this.player, this.elapsedTime, this.fps, this.chaosCalmed, dt);
+
+    // Level-up screen overlays the world (but NOT the game-over screen)
+    if (this.levelUpPending && !this.gameOver) {
+      UISystem.drawLevelUp(ctx, this.player, this.pendingUpgrades, this);
+    }
 
     if (this.gameOver) {
       UISystem.drawGameOver(ctx, this.player, this.elapsedTime, this.chaosCalmed);

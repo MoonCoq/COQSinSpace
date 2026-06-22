@@ -52,7 +52,7 @@ const AbilitySystem = {
       target.x,     target.y,
       {
         kindnessPower: ability.kindnessPower,
-        speed:         cfg.PROJECTILE_SPEED,
+        speed:         ability.projectileSpeed,  // Read from ability so upgrades take effect
         radius:        cfg.PROJECTILE_RADIUS,
         maxAge:        cfg.PROJECTILE_MAX_AGE,
         type:          'listening_beam',

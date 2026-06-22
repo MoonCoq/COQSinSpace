@@ -7,45 +7,46 @@
 const GameConfig = {
 
   // ── Canvas & Resolution ─────────────────────────────────────────────────────
-  // The game always renders at 1920×1080 internally, then CSS scales it to fit
-  // the browser window while keeping the 16:9 aspect ratio.
   INTERNAL_WIDTH:  1920,
   INTERNAL_HEIGHT: 1080,
   TARGET_FPS:      60,
 
   // ── World ────────────────────────────────────────────────────────────────────
-  // The scrollable world is 2× the screen in each dimension.
   WORLD_WIDTH:  3840,
   WORLD_HEIGHT: 2160,
 
   // ── Case the Wolf ────────────────────────────────────────────────────────────
   CASE: {
-    SPRITE_SIZE:            182,   // Source sprite square size (px)
-    // Collision radius is much smaller than the sprite so the game feels fair.
-    // A hit only counts if a creature touches this inner circle, not the artwork.
+    SPRITE_SIZE:            182,
+    // Collision radius is much smaller than the sprite so the game feels fair —
+    // a hit only counts if a creature reaches this inner circle, not the artwork.
     COLLISION_RADIUS:        28,
-    SPEED:                  220,   // Movement speed (px/s)
-    MAX_HP:                 100,   // Maximum Courage Points
-    START_HP:               100,   // Courage at the start of each run
+    SPEED:                  220,
+    MAX_HP:                 100,
+    START_HP:               100,
     START_LEVEL:              1,
-    START_XP:                 0,   // XP system placeholder — not yet active
-    PICKUP_RADIUS:           80,   // Radius for collecting Kindness Sparks (future)
-    INVINCIBILITY_DURATION:  1.2,  // Seconds of protection after being touched
-    FLASH_SPEED:             22,   // Flicker frequency during invincibility (higher = faster)
+    // MAGNET_RADIUS: how close Case must be before Kindness Sparks fly toward her
+    MAGNET_RADIUS:          200,
+    // PICKUP_RADIUS: how close a Spark must be to actually get collected
+    PICKUP_RADIUS:           40,
+    INVINCIBILITY_DURATION:  1.2,
+    FLASH_SPEED:             22,
   },
 
   // ── Chaos Creatures ──────────────────────────────────────────────────────────
   CREATURES: {
-    MAX_ACTIVE: 80,   // Hard cap — prevents slowdowns in long sessions
+    MAX_ACTIVE: 80,
 
     GRUMBLE_PUFF: {
       HP:             40,
       SPEED:          65,
-      RADIUS:         30,    // Collision radius (circle used for hit detection)
-      DISPLAY_RADIUS: 42,    // Visual radius — larger than collision for fair gameplay
-      COURAGE_IMPACT: 15,    // Courage Points Case loses per contact hit
-      SPAWN_WEIGHT:   1.0,   // Relative spawn frequency (higher = appears more often)
-      XP_DROP:        10,    // Kindness Sparks XP value when calmed (future)
+      RADIUS:         30,
+      DISPLAY_RADIUS: 42,
+      COURAGE_IMPACT: 15,
+      SPAWN_WEIGHT:   1.0,
+      XP_DROP:        10,
+      SPARK_TYPE:     'green',   // Spark type dropped when calmed
+      SPARK_COUNT:    2,         // Number of sparks dropped
     },
 
     RUSH_BAT: {
@@ -55,53 +56,149 @@ const GameConfig = {
       DISPLAY_RADIUS: 26,
       COURAGE_IMPACT: 10,
       SPAWN_WEIGHT:   0.6,
-      XP_DROP:        15,    // Faster creature rewards a bit more XP
+      XP_DROP:        15,
+      SPARK_TYPE:     'golden',
+      SPARK_COUNT:    1,
     },
   },
 
   // ── Kindness Abilities ───────────────────────────────────────────────────────
   ABILITIES: {
     LISTENING_BEAM: {
-      COOLDOWN:           0.6,    // Seconds between shots
-      KINDNESS_POWER:     20,     // How much kindness the beam delivers per hit
-      PROJECTILE_SPEED:   520,    // Pixels per second
-      PROJECTILE_RADIUS:  10,     // Collision circle of the projectile
-      PROJECTILE_MAX_AGE: 2.5,    // Seconds before projectile despawns if nothing hit
+      COOLDOWN:           0.6,
+      KINDNESS_POWER:     20,
+      PROJECTILE_SPEED:   520,
+      PROJECTILE_RADIUS:  10,
+      PROJECTILE_MAX_AGE: 2.5,
     },
   },
 
   // ── Knockback ────────────────────────────────────────────────────────────────
   KNOCKBACK: {
-    FORCE:    300,   // Initial velocity applied when a projectile hits a creature (px/s)
-    FRICTION:  14,   // How quickly knockback decays (higher = shorter slide)
+    FORCE:    300,
+    FRICTION:  14,
   },
 
   // ── Screen Shake ─────────────────────────────────────────────────────────────
   SCREEN_SHAKE: {
-    DAMAGE_INTENSITY: 5,     // Max pixel offset on Courage loss
-    DAMAGE_DURATION:  0.18,  // Seconds
+    DAMAGE_INTENSITY: 5,
+    DAMAGE_DURATION:  0.18,
   },
 
   // ── Spawner ──────────────────────────────────────────────────────────────────
   SPAWNER: {
-    START_INTERVAL:    2.5,   // Starting seconds between spawns
-    MIN_INTERVAL:      0.4,   // Fastest possible spawn rate
-    INTERVAL_STEP:     0.05,  // Interval reduction every STEP_DURATION seconds
-    STEP_DURATION:     30,    // Seconds per escalation step
-    SPAWN_MARGIN:      80,    // Pixels outside camera edge where creatures spawn
-    WORLD_MARGIN:      40,    // Min distance from world border
-    RUSH_BAT_INTRO:    30,    // Seconds before RushBats first appear
-    RUSH_BAT_RAMP:     60,    // Seconds before RushBat rate increases
-    RUSH_BAT_RATE_1:   0.20,  // RushBat chance at RUSH_BAT_INTRO
-    RUSH_BAT_RATE_2:   0.40,  // RushBat chance at RUSH_BAT_RAMP
+    START_INTERVAL:    2.5,
+    MIN_INTERVAL:      0.4,
+    INTERVAL_STEP:     0.05,
+    STEP_DURATION:     30,
+    SPAWN_MARGIN:      80,
+    WORLD_MARGIN:      40,
+    RUSH_BAT_INTRO:    30,
+    RUSH_BAT_RAMP:     60,
+    RUSH_BAT_RATE_1:   0.20,
+    RUSH_BAT_RATE_2:   0.40,
+  },
+
+  // ── Kindness Sparks ──────────────────────────────────────────────────────────
+  SPARKS: {
+    // Attraction phases: sparks start flying toward Case at MAGNET_RADIUS,
+    // and are collected when they reach PICKUP_RADIUS (same as CASE.PICKUP_RADIUS).
+    PULL_STRENGTH:  900,    // Acceleration when inside magnet range (px/s²)
+    MAX_SPEED:      500,    // Speed cap while being attracted
+    FRICTION:         6,    // Drag applied when outside magnet range
+    GOLDEN_CHANCE:  0.05,   // Extra golden spark chance on any calmed creature
+
+    BLUE:   { XP_VALUE:  1, COLOR: '#60c0ff', GLOW: 'rgba(80,160,255,0.35)',  RADIUS:  9 },
+    GREEN:  { XP_VALUE:  5, COLOR: '#50ff88', GLOW: 'rgba(60,220,120,0.35)',  RADIUS: 11 },
+    GOLDEN: { XP_VALUE: 10, COLOR: '#ffd040', GLOW: 'rgba(255,200, 40,0.45)', RADIUS: 13 },
   },
 
   // ── XP & Leveling ────────────────────────────────────────────────────────────
-  // Placeholder values — leveling system not yet active.
+  // Threshold(level) = BASE_THRESHOLD + (level - 1) * PER_LEVEL
+  //   L1→2:  10 XP    L2→3:  20 XP    L3→4:  30 XP
+  //   L4→5:  40 XP    L5→6:  50 XP    L10→11: 100 XP
   XP: {
-    BASE_THRESHOLD: 100,
-    SCALE_FACTOR:   1.18,  // Each level needs 18% more XP than the last
+    BASE_THRESHOLD: 10,
+    PER_LEVEL:      10,
   },
+
+  // ── Upgrades ─────────────────────────────────────────────────────────────────
+  // Each entry is pure data. UpgradeSystem.js contains the application logic.
+  //
+  // Fields:
+  //   id            — unique string key used in switch statements
+  //   name          — display name on the level-up card
+  //   description   — one-line explanation (keep under ~48 chars)
+  //   icon          — emoji shown large on the card
+  //   maxLevel      — max times this can be taken (null = no limit)
+  //   isInstant     — true = applied once with no permanent level (like a heal)
+  //   valuePerLevel — amount added per level (non-instant upgrades)
+  //   healAmount    — Courage restored (instant upgrades only)
+  UPGRADES: [
+    {
+      id:           'stronger_listening',
+      name:         'Stronger Listening',
+      description:  'Listening Beam delivers more kindness per hit.',
+      icon:         '✦',
+      maxLevel:     5,
+      isInstant:    false,
+      valuePerLevel: 5,
+    },
+    {
+      id:           'quicker_helping',
+      name:         'Quicker Helping',
+      description:  'Listening Beam activates more frequently.',
+      icon:         '⚡',
+      maxLevel:     5,
+      isInstant:    false,
+      valuePerLevel: 0.08,  // Seconds removed from cooldown
+    },
+    {
+      id:           'faster_encouragement',
+      name:         'Faster Encouragement',
+      description:  'Kindness projectiles travel faster.',
+      icon:         '→',
+      maxLevel:     5,
+      isInstant:    false,
+      valuePerLevel: 70,    // px/s added to projectile speed
+    },
+    {
+      id:           'swift_paws',
+      name:         'Swift Paws',
+      description:  'Case moves faster to help everyone.',
+      icon:         '🐾',
+      maxLevel:     5,
+      isInstant:    false,
+      valuePerLevel: 25,    // px/s added to movement speed
+    },
+    {
+      id:           'braver_heart',
+      name:         'Braver Heart',
+      description:  'Maximum Courage Points increased.',
+      icon:         '❤',
+      maxLevel:     5,
+      isInstant:    false,
+      valuePerLevel: 25,    // Max HP added
+    },
+    {
+      id:           'take_a_breather',
+      name:         'Take A Breather',
+      description:  'Restore 30 Courage Points right now.',
+      icon:         '💚',
+      maxLevel:     null,   // Always available (shown only when HP < max)
+      isInstant:    true,
+      healAmount:   30,
+    },
+    {
+      id:           'bigger_kindness_radius',
+      name:         'Bigger Kindness Radius',
+      description:  'Kindness Sparks are attracted from further away.',
+      icon:         '✨',
+      maxLevel:     5,
+      isInstant:    false,
+      valuePerLevel: 60,    // px added to magnet radius
+    },
+  ],
 
   // ── UI ───────────────────────────────────────────────────────────────────────
   UI: {
@@ -119,7 +216,7 @@ const GameConfig = {
     COLOR_XP_FILL:  '#60d020',
     COLOR_PANEL_BG: 'rgba(10, 20, 40, 0.78)',
 
-    CREATURE_BAR_H: 5,   // Height of the Courage bar above each creature (px)
+    CREATURE_BAR_H: 5,
   },
 
   // ── Environment ──────────────────────────────────────────────────────────────

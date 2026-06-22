@@ -1,20 +1,29 @@
 // =============================================
 // Input.js — Keyboard state tracker.
-// Tracks which keys are currently held down.
-// Other systems read from Input.keys — they
-// never need to manage event listeners themselves.
+//
+// Two types of queries:
+//   isDown(code)       — true WHILE the key is held
+//   wasJustPressed(code) — true only on the FIRST frame the key goes down
+//
+// Game.js calls clearJustPressed() at the end of each frame to reset
+// the just-pressed set, so wasJustPressed never stays true for more
+// than one frame even if the key is held.
 // =============================================
 
 const Input = {
 
-  // Set of currently pressed key codes (e.g. 'ArrowUp', 'KeyW')
-  keys: new Set(),
+  keys:           new Set(),  // Keys currently held
+  justPressed:    new Set(),  // Keys pressed this frame (cleared each loop)
 
-  // Call this once at startup to attach global listeners
   init() {
     window.addEventListener('keydown', (e) => {
+      // Track just-pressed only on the first keydown event (not on held repeat)
+      if (!this.keys.has(e.code)) {
+        this.justPressed.add(e.code);
+      }
       this.keys.add(e.code);
-      // Prevent arrow keys from scrolling the page
+
+      // Prevent arrow keys from scrolling the page during play
       if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) {
         e.preventDefault();
       }
@@ -24,18 +33,29 @@ const Input = {
       this.keys.delete(e.code);
     });
 
-    // Clear all keys if the window loses focus so Case doesn't drift
+    // Clear everything if the window loses focus so Case doesn't drift
     window.addEventListener('blur', () => {
       this.keys.clear();
+      this.justPressed.clear();
     });
   },
 
-  // Returns true while a key is held
+  // True while a key is held down
   isDown(code) {
     return this.keys.has(code);
   },
 
-  // Convenience: is the player pressing left (A or ArrowLeft)?
+  // True only during the single frame the key was first pressed
+  wasJustPressed(code) {
+    return this.justPressed.has(code);
+  },
+
+  // Call once at the END of each game loop frame
+  clearJustPressed() {
+    this.justPressed.clear();
+  },
+
+  // Movement convenience getters
   get left()  { return this.isDown('KeyA') || this.isDown('ArrowLeft');  },
   get right() { return this.isDown('KeyD') || this.isDown('ArrowRight'); },
   get up()    { return this.isDown('KeyW') || this.isDown('ArrowUp');    },

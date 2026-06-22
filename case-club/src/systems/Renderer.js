@@ -86,7 +86,7 @@ const Renderer = {
 
   // ── Main draw entry point ────────────────────────────────────────────────────
   draw(ctx, game) {
-    const { player, camera, creatures, projectiles, effects, floatTexts } = game;
+    const { player, camera, creatures, projectiles, sparks, effects, floatTexts } = game;
     const W  = GameConfig.INTERNAL_WIDTH;
     const H  = GameConfig.INTERNAL_HEIGHT;
     const WW = GameConfig.WORLD_WIDTH;
@@ -215,7 +215,12 @@ const Renderer = {
       if (e.active) e.draw(ctx);
     }
 
-    // --- Layer 12: World-space floating texts ---
+    // --- Layer 12: Kindness Sparks (drawn above effects so they're visible) ---
+    for (const s of sparks) {
+      if (s.active) s.draw(ctx);
+    }
+
+    // --- Layer 13: World-space floating texts ---
     this._drawFloatTexts(ctx, floatTexts);
 
     // Back to screen space
