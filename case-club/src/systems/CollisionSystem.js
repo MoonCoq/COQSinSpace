@@ -1,19 +1,57 @@
 // =============================================
-// CollisionSystem.js — Handles circle vs circle
+// CollisionSystem.js — Circle vs circle
 // collision detection between game entities.
-// Pure logic: no drawing, no state.
+// Pure logic: no drawing, no state changes.
 // =============================================
 
 const CollisionSystem = {
 
-  // Returns true if two circles overlap
+  // Core check: do two circles overlap?
   circlesOverlap(ax, ay, ar, bx, by, br) {
-    const combinedR = ar + br;
-    return MathUtils.distanceSq(ax, ay, bx, by) < combinedR * combinedR;
+    const combined = ar + br;
+    return MathUtils.distanceSq(ax, ay, bx, by) < combined * combined;
   },
 
-  // Check all chaos creatures against the player
-  // Returns list of creatures currently touching Case
+  // --- Projectiles vs Creatures ---
+  // Checks every active projectile against every active creature.
+  // When a projectile hits a creature:
+  //   • The projectile is deactivated.
+  //   • Damage is applied to the creature.
+  //   • If the creature is calmed (hp reaches 0), it's added to the returned list.
+  //
+  // Returns: array of creatures that were just calmed this frame.
+  checkProjectilesVsCreatures(projectiles, creatures) {
+    const calmedCreatures = [];
+
+    for (const proj of projectiles) {
+      if (!proj.active) continue;
+
+      for (const creature of creatures) {
+        if (!creature.active) continue;
+
+        if (this.circlesOverlap(
+          proj.x, proj.y, proj.radius,
+          creature.x, creature.y, creature.radius
+        )) {
+          // Projectile is used up on first hit
+          proj.active = false;
+
+          const wasCalmed = creature.takeDamage(proj.damage);
+          if (wasCalmed) {
+            calmedCreatures.push(creature);
+          }
+
+          break; // Move to next projectile
+        }
+      }
+    }
+
+    return calmedCreatures;
+  },
+
+  // --- Creatures vs Player ---
+  // Returns all creatures currently touching Case.
+  // (Damage is not applied here — called by Game.js which decides what to do.)
   getCreaturesTouchingPlayer(creatures, player) {
     return creatures.filter(c =>
       c.active &&
@@ -24,7 +62,7 @@ const CollisionSystem = {
     );
   },
 
-  // Check all sparks within player pickup radius
+  // --- Sparks vs Player (future use) ---
   getSparksInRange(sparks, player) {
     return sparks.filter(s =>
       s.active &&
@@ -35,7 +73,7 @@ const CollisionSystem = {
     );
   },
 
-  // Check if an ability's radius hits any creatures
+  // --- Ability radius vs Creatures (future: area abilities) ---
   getCreaturesInRadius(creatures, cx, cy, radius) {
     return creatures.filter(c =>
       c.active &&

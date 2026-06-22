@@ -285,4 +285,219 @@ const ProceduralSprites = {
     ctx.fill();
   },
 
+  // --- Grumble Puff ---
+  // Drawn centered on (worldX, worldY).
+  // wobbleTimer: animated float offset
+  // squishTimer: subtle squish animation
+  // hpRatio: 0..1, creature tints darker as HP drops
+  drawGrumblePuff(ctx, worldX, worldY, wobbleTimer, squishTimer, hpRatio) {
+    const bob    = Math.sin(wobbleTimer) * 3;
+    const squishX = 1 + Math.sin(squishTimer) * 0.06;
+    const squishY = 1 - Math.sin(squishTimer) * 0.06;
+
+    ctx.save();
+    ctx.translate(worldX, worldY + bob);
+    ctx.scale(squishX, squishY);
+
+    const r = 38;  // Visual radius
+
+    // Outer glow when near-full HP
+    if (hpRatio > 0.5) {
+      ctx.fillStyle = 'rgba(180, 100, 220, 0.18)';
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 10, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Body — purple, desaturates as HP drops
+    const purpleAmt = Math.floor(160 * hpRatio + 60);
+    ctx.fillStyle = `rgb(${purpleAmt}, 60, ${purpleAmt + 30})`;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Fluffy bumps around the edge
+    ctx.fillStyle = `rgb(${purpleAmt + 20}, 75, ${purpleAmt + 50})`;
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2 + wobbleTimer * 0.3;
+      ctx.beginPath();
+      ctx.arc(Math.cos(a) * r * 0.82, Math.sin(a) * r * 0.82, 14, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Face — grumpy brow + downturned mouth
+    // White eyes
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.ellipse(-12, -8, 9, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(12, -8, 9, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Pupils
+    ctx.fillStyle = '#1a0a30';
+    ctx.beginPath();
+    ctx.ellipse(-11, -7, 5, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(13, -7, 5, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Angry brows
+    ctx.strokeStyle = '#1a0a30';
+    ctx.lineWidth   = 3;
+    ctx.lineCap     = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-20, -18);
+    ctx.lineTo(-4,  -14);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(20, -18);
+    ctx.lineTo(4,  -14);
+    ctx.stroke();
+
+    // Down-turned mouth
+    ctx.beginPath();
+    ctx.arc(0, 14, 10, Math.PI * 0.15, Math.PI * 0.85);
+    ctx.stroke();
+
+    // HP indicator dots along the bottom
+    const dotCount  = 4;
+    const filledDots = Math.ceil(hpRatio * dotCount);
+    for (let i = 0; i < dotCount; i++) {
+      const dx = (i - (dotCount - 1) / 2) * 12;
+      ctx.fillStyle = i < filledDots ? '#e060ff' : 'rgba(255,255,255,0.25)';
+      ctx.beginPath();
+      ctx.arc(dx, r - 6, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  },
+
+  // --- Rush Bat ---
+  // Fast small orange creature. Drawn at (worldX, worldY).
+  // wingTimer: fast wing flap
+  // hpRatio: 0..1
+  drawRushBat(ctx, worldX, worldY, wingTimer, hpRatio) {
+    ctx.save();
+    ctx.translate(worldX, worldY);
+
+    const r       = 22;   // Body radius
+    const wingFlap = Math.sin(wingTimer) * 0.7;  // Wing angle in radians
+
+    // Wing glow
+    ctx.fillStyle = 'rgba(255, 160, 30, 0.15)';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 3.5, r * 1.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Left wing
+    ctx.save();
+    ctx.rotate(-wingFlap);
+    ctx.fillStyle = `rgba(200, 100, 20, 0.85)`;
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.4, 0);
+    ctx.bezierCurveTo(-r * 2.2, -r * 0.8, -r * 2.8, r * 0.5, -r * 1.2, r * 0.8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // Right wing
+    ctx.save();
+    ctx.rotate(wingFlap);
+    ctx.fillStyle = `rgba(200, 100, 20, 0.85)`;
+    ctx.beginPath();
+    ctx.moveTo(r * 0.4, 0);
+    ctx.bezierCurveTo(r * 2.2, -r * 0.8, r * 2.8, r * 0.5, r * 1.2, r * 0.8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // Body
+    const orangeAmt = Math.floor(200 * hpRatio + 55);
+    ctx.fillStyle   = `rgb(${orangeAmt}, ${Math.floor(orangeAmt * 0.5)}, 20)`;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r, r * 1.1, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Eyes — wide and surprised-looking
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.ellipse(-8, -5, 7, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(8, -5, 7, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#1a0800';
+    ctx.beginPath();
+    ctx.ellipse(-7, -4, 4, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(9, -4, 4, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Speed lines behind it
+    ctx.strokeStyle = 'rgba(255, 180, 60, 0.4)';
+    ctx.lineWidth   = 2;
+    ctx.lineCap     = 'round';
+    for (let i = 0; i < 3; i++) {
+      const ly = (i - 1) * 10;
+      ctx.beginPath();
+      ctx.moveTo(-r * 1.4, ly);
+      ctx.lineTo(-r * 2.4 - i * 6, ly);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  },
+
+  // --- Listening Beam Projectile ---
+  // Drawn at (worldX, worldY). age is seconds since spawn.
+  drawProjectile(ctx, worldX, worldY, age, type) {
+    ctx.save();
+    ctx.translate(worldX, worldY);
+
+    // Gentle pulse
+    const pulse = 1 + Math.sin(age * 14) * 0.15;
+    const r     = 10 * pulse;
+
+    // Outer glow
+    const grd = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 2.8);
+    grd.addColorStop(0,   'rgba(100, 210, 255, 0.7)');
+    grd.addColorStop(0.5, 'rgba(60,  150, 255, 0.35)');
+    grd.addColorStop(1,   'rgba(40,  100, 255, 0)');
+    ctx.fillStyle = grd;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 2.8, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Inner core
+    ctx.fillStyle = '#c0f0ff';
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Bright center
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Sparkle cross
+    ctx.strokeStyle = 'rgba(200, 240, 255, 0.8)';
+    ctx.lineWidth   = 1.5;
+    const crossR    = r * 1.8;
+    ctx.beginPath();
+    ctx.moveTo(-crossR, 0);
+    ctx.lineTo(crossR, 0);
+    ctx.moveTo(0, -crossR);
+    ctx.lineTo(0, crossR);
+    ctx.stroke();
+
+    ctx.restore();
+  },
+
 };

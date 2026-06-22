@@ -11,30 +11,41 @@
     <canvas id="game-canvas"></canvas>
   </div>
 
-  <!-- Config and utilities load first -->
+  <!-- 1. Config and math utilities (no dependencies) -->
   <script src="src/config/GameConfig.js"></script>
   <script src="src/core/MathUtils.js"></script>
   <script src="src/core/Input.js"></script>
   <script src="src/core/Camera.js"></script>
 
-  <!-- Procedural art before entities that use it -->
+  <!-- 2. Procedural art (needs GameConfig and MathUtils) -->
   <script src="src/assets/ProceduralSprites.js"></script>
 
-  <!-- Entities -->
-  <script src="src/entities/Case.js"></script>
+  <!-- 3. Base entity classes (need ProceduralSprites) -->
   <script src="src/entities/ChaosCreature.js"></script>
+  <script src="src/entities/KindnessAbility.js"></script>
+  <script src="src/entities/Projectile.js"></script>
+  <script src="src/entities/CalmingEffect.js"></script>
   <script src="src/entities/KindnessSpark.js"></script>
   <script src="src/entities/RewardBox.js"></script>
-  <script src="src/entities/KindnessAbility.js"></script>
 
-  <!-- Systems -->
+  <!-- 4. Player (needs base classes) -->
+  <script src="src/entities/Case.js"></script>
+
+  <!-- 5. Creature subclasses (extend ChaosCreature) -->
+  <script src="src/entities/creatures/GrumblePuff.js"></script>
+  <script src="src/entities/creatures/RushBat.js"></script>
+
+  <!-- 6. Ability subclasses (extend KindnessAbility) -->
+  <script src="src/abilities/ListeningBeam.js"></script>
+
+  <!-- 7. Systems (depend on entities and each other) -->
   <script src="src/systems/CollisionSystem.js"></script>
   <script src="src/systems/AbilitySystem.js"></script>
   <script src="src/systems/Spawner.js"></script>
   <script src="src/systems/Renderer.js"></script>
   <script src="src/systems/UISystem.js"></script>
 
-  <!-- Core game loop last -->
+  <!-- 8. Core game loop (depends on all systems) -->
   <script src="src/core/Game.js"></script>
   <script src="src/main.js"></script>
 </body>
