@@ -1,19 +1,23 @@
 // =============================================
-// UpgradeSystem.js — Manages Case's upgrades.
+// UpgradeSystem.js — Manages all level-up
+// choices: Kindness Ability upgrades, player
+// stat upgrades, and Case Club Badges.
 //
-// Upgrade DEFINITIONS live in GameConfig.UPGRADES
-// (pure data, no functions). This system holds
-// the application logic and per-run level tracking.
+// Upgrade sources (all defined in config files):
+//   GameConfig.UPGRADES  — ability + player upgrades
+//   BadgeConfig.BADGES   — Club Badges
 //
-// Upgrade types:
-//   (default)         — permanent stat change on player / beam
-//   'learn_ability'   — teaches Case a new ability (shown only when not learned)
-//   'upgrade_ability' — improves one stat on a specific ability (shown only when learned)
+// Upgrade types (set via the `type` field):
+//   (none/default)    — modifies a player stat or the Listening Beam
+//   'learn_ability'   — teaches Case a new Kindness Ability
+//   'upgrade_ability' — upgrades one stat on a specific ability
+//   'badge'           — Badge level-up (handled by BadgeSystem)
 // =============================================
 
 const UpgradeSystem = {
 
-  levels: {},   // { upgradeId: levelsTaken }
+  // How many times each non-badge upgrade has been taken this run.
+  levels: {},
 
   init() {
     this.levels = {};
@@ -22,40 +26,77 @@ const UpgradeSystem = {
   // ── Selection ────────────────────────────────────────────────────────────────
 
   pickUpgrades(count, game) {
-    const available = GameConfig.UPGRADES.filter(def => this._canOffer(def, game));
+    const pool = UpgradeConfig.getAll().filter(def => this._canOffer(def, game));
 
-    const pool = [...available];
+    // Fisher-Yates shuffle
     for (let i = pool.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [pool[i], pool[j]] = [pool[j], pool[i]];
     }
 
-    return pool.slice(0, Math.min(count, pool.length));
+    const picks = pool.slice(0, Math.min(count, pool.length));
+
+    // If we got fewer than `count` picks, fill the rest with fallback choices
+    if (picks.length < count) {
+      const fallbacks = this._fallbackUpgrades(game, picks);
+      for (const f of fallbacks) {
+        if (picks.length >= count) break;
+        picks.push(f);
+      }
+    }
+
+    return picks;
   },
 
   _canOffer(def, game) {
+    // Badges
+    if (def.category === 'badge') {
+      return BadgeSystem.getLevel(def.id) < def.maxLevel;
+    }
+
     const taken = this.levels[def.id] || 0;
-    if (def.maxLevel !== null && taken >= def.maxLevel) return false;
 
+    // Ability-learn upgrades: only when not yet learned
     if (def.type === 'learn_ability') {
-      // Only offer if the ability isn't already learned
-      return !AbilitySystem.hasAbility(def.abilityId);
+      return def.maxLevel === null || taken < def.maxLevel;
     }
 
+    // Ability-upgrade upgrades: only when that ability is learned
     if (def.type === 'upgrade_ability') {
-      // Only offer if the ability has been learned
-      return AbilitySystem.hasAbility(def.abilityId);
+      if (!AbilitySystem.hasAbility(def.abilityId)) return false;
+      return def.maxLevel === null || taken < def.maxLevel;
     }
 
-    // Standard upgrade special cases
+    // Standard upgrades
+    if (def.maxLevel !== null && taken >= def.maxLevel) return false;
     if (def.id === 'take_a_breather' && game.player.hp >= game.player.maxHp) return false;
-
     return true;
+  },
+
+  // Fallback picks used when the main pool runs low.
+  // Deduplicated against existing picks.
+  _fallbackUpgrades(game, existing) {
+    const existingIds = new Set(existing.map(u => u.id));
+    const fallbacks   = [];
+
+    const breather = GameConfig.UPGRADES.find(u => u.id === 'take_a_breather');
+    if (breather && !existingIds.has('take_a_breather') && game.player.hp < game.player.maxHp) {
+      fallbacks.push(breather);
+    }
+
+    return fallbacks;
   },
 
   // ── Application ──────────────────────────────────────────────────────────────
 
   apply(upgradeId, game) {
+    // Badge?
+    const badgeDef = BadgeConfig.BADGES.find(b => b.id === upgradeId);
+    if (badgeDef) {
+      BadgeSystem.levelUp(upgradeId, game);
+      return;
+    }
+
     const def = GameConfig.UPGRADES.find(u => u.id === upgradeId);
     if (!def) return;
 
@@ -79,7 +120,6 @@ const UpgradeSystem = {
       return;
     }
 
-    // Standard upgrades
     switch (def.id) {
       case 'stronger_listening': {
         const beam = AbilitySystem.getAbilityById('listening_beam');
@@ -96,35 +136,41 @@ const UpgradeSystem = {
         if (beam) beam.projectileSpeed += def.valuePerLevel;
         break;
       }
-      case 'swift_paws':
-        p.speed += def.valuePerLevel;
-        break;
-      case 'braver_heart':
-        p.maxHp += def.valuePerLevel;
-        p.recover(def.valuePerLevel);
-        break;
-      case 'take_a_breather':
-        p.recover(def.healAmount);
-        break;
-      case 'bigger_kindness_radius':
-        p.magnetRadius += def.valuePerLevel;
-        break;
+      case 'swift_paws':             p.speed += def.valuePerLevel; break;
+      case 'braver_heart':           p.maxHp += def.valuePerLevel; p.recover(def.valuePerLevel); break;
+      case 'take_a_breather':        p.recover(def.healAmount); break;
+      case 'bigger_kindness_radius': p.magnetRadius += def.valuePerLevel; break;
     }
   },
 
   // ── Display helpers ───────────────────────────────────────────────────────────
 
-  getCurrentLevel(upgradeId) {
-    return this.levels[upgradeId] || 0;
+  getCurrentLevel(id) {
+    if (BadgeConfig.BADGES.some(b => b.id === id)) return BadgeSystem.getLevel(id);
+    return this.levels[id] || 0;
   },
 
   getEffectText(def, game) {
-    if (def.type === 'learn_ability') return 'Learn a brand-new ability!';
+    // Badge effect text
+    if (def.category === 'badge') {
+      const level = BadgeSystem.getLevel(def.id);
+      const v     = def.effectValuePerLevel;
+      switch (def.effectType) {
+        case 'all_cooldown_reduction': return `All abilities −${v}s cooldown`;
+        case 'all_kindness_power':     return `All abilities +${v} Kindness Power`;
+        case 'movement_speed':         return `+${v} movement speed`;
+        case 'magnet_radius':          return `+${v}px Spark attract range`;
+        case 'max_courage':            return `+${v} max Courage Points`;
+        case 'reward_box_luck':        return `+${Math.round(v * 100)}% Reward Box luck`;
+        default: return `+${v}`;
+      }
+    }
+
+    if (def.type === 'learn_ability') return 'Learn a brand-new kindness ability!';
 
     if (def.type === 'upgrade_ability') {
       const ability = AbilitySystem.getAbilityById(def.abilityId);
       if (!ability) return `+${def.valuePerLevel}`;
-
       if (def.stat === 'kindnessPower') {
         return `${ability.kindnessPower} → ${ability.kindnessPower + def.valuePerLevel} Kindness Power`;
       }
@@ -134,14 +180,10 @@ const UpgradeSystem = {
       }
       if (def.stat === 'aoeRadius' || def.stat === 'maxRange') {
         const cur = ability.aoeRadius || ability.maxRange || 0;
-        return `${Math.round(cur)} → ${Math.round(cur + def.valuePerLevel)} px range`;
+        return `${Math.round(cur)} → ${Math.round(cur + def.valuePerLevel)}px range`;
       }
-      if (def.stat === 'bubbleCount') {
-        return `${ability.bubbleCount} → ${ability.bubbleCount + def.valuePerLevel} orbs`;
-      }
-      if (def.stat === 'starCount') {
-        return `${ability.starCount} → ${ability.starCount + def.valuePerLevel} stars`;
-      }
+      if (def.stat === 'bubbleCount') return `${ability.bubbleCount} → ${ability.bubbleCount + def.valuePerLevel} orbs`;
+      if (def.stat === 'starCount')   return `${ability.starCount} → ${ability.starCount + def.valuePerLevel} stars`;
       return `+${def.valuePerLevel}`;
     }
 
@@ -169,7 +211,7 @@ const UpgradeSystem = {
       case 'braver_heart':
         return `${game.player.maxHp} → ${game.player.maxHp + def.valuePerLevel} max Courage`;
       case 'bigger_kindness_radius':
-        return `${game.player.magnetRadius} → ${game.player.magnetRadius + def.valuePerLevel} px range`;
+        return `${game.player.magnetRadius} → ${game.player.magnetRadius + def.valuePerLevel}px range`;
       default:
         return `+${def.valuePerLevel}`;
     }

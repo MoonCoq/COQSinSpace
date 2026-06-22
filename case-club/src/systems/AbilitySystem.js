@@ -64,7 +64,12 @@ const AbilitySystem = {
     };
 
     const factory = map[abilityId];
-    if (factory) this.abilities.push(factory());
+    if (factory) {
+      const ability = factory();
+      // Apply any badge bonuses already earned (Listening Badge, Fairness Badge)
+      BadgeSystem.applyToNewAbility(ability);
+      this.abilities.push(ability);
+    }
   },
 
   // Apply a stat change to a specific ability (used by upgrade_ability upgrades).

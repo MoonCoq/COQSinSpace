@@ -357,6 +357,7 @@ class Game {
     ScreenShake.reset();
     Spawner.reset();
     AbilitySystem.reset();
+    BadgeSystem.reset();
     UpgradeSystem.reset();
   }
 

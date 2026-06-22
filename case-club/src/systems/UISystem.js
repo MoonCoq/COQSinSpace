@@ -124,6 +124,11 @@ const UISystem = {
     );
 
     // -----------------------------------------------
+    // BOTTOM-LEFT: Badge panel
+    // -----------------------------------------------
+    this._drawBadgePanel(ctx, W, H, P);
+
+    // -----------------------------------------------
     // BOTTOM-CENTER: Ability panel (all learned abilities)
     // -----------------------------------------------
     this._drawAbilityPanel(ctx, W, H, P);
@@ -142,6 +147,45 @@ const UISystem = {
       ctx.textBaseline = 'middle';
       ctx.fillText('Move with  WASD  or  Arrow Keys', W/2, H/2 + 222);
       ctx.globalAlpha = 1;
+    }
+  },
+
+  // ── Badge Panel ──────────────────────────────────────────────────────────────
+  _drawBadgePanel(ctx, W, H, P) {
+    const owned = BadgeSystem.getOwned();
+    if (owned.length === 0) return;
+
+    const lineH  = 22;
+    const panelW = 248;
+    const panelH = owned.length * lineH + 18;
+    const panelX = P - 8;
+    const panelY = H - P - panelH - 86;   // sits just above the ability panel gap
+
+    this._panel(ctx, panelX, panelY, panelW, panelH);
+
+    // "Badges" header line
+    ctx.fillStyle    = '#ffd040';
+    ctx.font         = 'bold 12px sans-serif';
+    ctx.textAlign    = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText('Case Club Badges', panelX + 10, panelY + 5);
+
+    for (let i = 0; i < owned.length; i++) {
+      const badge = owned[i];
+      const level = BadgeSystem.getLevel(badge.id);
+      const y     = panelY + 6 + (i + 1) * lineH - 4;
+
+      ctx.fillStyle = '#c8e8ff';
+      ctx.font      = '13px sans-serif';
+      ctx.fillText(`${badge.icon}  ${badge.displayName}`, panelX + 10, y);
+
+      // Level badge (right-aligned)
+      ctx.fillStyle = '#ffe080';
+      ctx.font      = 'bold 12px sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText(`Lv.${level}`, panelX + panelW - 10, y);
+
+      ctx.textAlign = 'left';
     }
   },
 
@@ -382,12 +426,13 @@ const UISystem = {
       ctx.fill();
     }
 
-    // Title
+    // Title — varies based on what kinds of choices are being offered
+    const titleStr = this._getLevelUpTitle(upgrades);
     ctx.fillStyle    = '#ffd040';
     ctx.font         = 'bold 52px sans-serif';
     ctx.textAlign    = 'center';
     ctx.textBaseline = 'top';
-    ctx.fillText('✨  Case Learned Something New!  ✨', W / 2, 40);
+    ctx.fillText(titleStr, W / 2, 40);
 
     // Level badge
     ctx.fillStyle = '#c8e8ff';
@@ -397,7 +442,7 @@ const UISystem = {
     // Hint text
     ctx.fillStyle = 'rgba(255,255,255,0.55)';
     ctx.font      = '20px sans-serif';
-    ctx.fillText('Choose one upgrade to keep growing!', W / 2, 154);
+    ctx.fillText('Choose one to keep growing!', W / 2, 154);
 
     // --- Upgrade cards ---
     const cardW   = 510;
@@ -416,6 +461,17 @@ const UISystem = {
     }
   },
 
+  // Choose a friendly level-up title based on what's being offered this screen.
+  _getLevelUpTitle(upgrades) {
+    const hasBadge        = upgrades.some(u => u.category === 'badge');
+    const hasLearnAbility = upgrades.some(u => u.type === 'learn_ability');
+
+    if (hasBadge && hasLearnAbility) return '✨  Case is Growing Stronger!  ✨';
+    if (hasBadge && !hasLearnAbility) return '✨  Case Earned a Club Badge!  ✨';
+    if (hasLearnAbility)               return '✨  Case Learned a New Ability!  ✨';
+    return '✨  Case Learned a New Way to Help!  ✨';
+  },
+
   _drawUpgradeCard(ctx, x, y, w, h, def, keyNum, game) {
     const currentLevel = UpgradeSystem.getCurrentLevel(def.id);
     const effectText   = UpgradeSystem.getEffectText(def, game);
@@ -427,8 +483,12 @@ const UISystem = {
     ctx.roundRect(x, y, w, h, 18);
     ctx.fill();
 
-    // Gold border
-    ctx.strokeStyle = '#c8a030';
+    // Border colour: warm amber for badges, gold for abilities
+    const isBadge      = def.category === 'badge';
+    const borderColor  = isBadge ? '#e8a040' : '#c8a030';
+    const accentColor  = isBadge ? 'rgba(255, 160, 40,' : 'rgba(255, 200, 40,';
+
+    ctx.strokeStyle = borderColor;
     ctx.lineWidth   = 2;
     ctx.beginPath();
     ctx.roundRect(x, y, w, h, 18);
@@ -436,9 +496,9 @@ const UISystem = {
 
     // Top accent stripe
     const accentGrad = ctx.createLinearGradient(x, y, x + w, y);
-    accentGrad.addColorStop(0,   'rgba(255, 200, 40, 0)');
-    accentGrad.addColorStop(0.5, 'rgba(255, 200, 40, 0.3)');
-    accentGrad.addColorStop(1,   'rgba(255, 200, 40, 0)');
+    accentGrad.addColorStop(0,   `${accentColor} 0)`);
+    accentGrad.addColorStop(0.5, `${accentColor} 0.3)`);
+    accentGrad.addColorStop(1,   `${accentColor} 0)`);
     ctx.fillStyle = accentGrad;
     ctx.fillRect(x, y, w, 4);
 
@@ -473,6 +533,10 @@ const UISystem = {
       ctx.fillStyle = '#80ffcc';
       ctx.font      = 'bold 15px sans-serif';
       ctx.fillText('NEW ABILITY', x + w / 2, y + 202);
+    } else if (def.category === 'badge' && currentLevel === 0) {
+      ctx.fillStyle = '#ffd080';
+      ctx.font      = 'bold 15px sans-serif';
+      ctx.fillText('NEW BADGE', x + w / 2, y + 202);
     } else if (!isInstant) {
       ctx.fillStyle = 'rgba(255,255,255,0.4)';
       ctx.font      = '15px sans-serif';
